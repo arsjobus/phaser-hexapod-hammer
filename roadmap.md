@@ -13,15 +13,18 @@ Legend: `[x]` done, `[ ]` to do. Each phase should end with a playable build (`n
 - [x] Sprite generator now writes to `public/assets/`
 - [x] Behaviour kept identical to the prototype (hop, mouse aim, 20 s barrage cycle)
 - [ ] Browser play-test of the built `dist/` (do this once locally: `npm run build && npm run preview`)
-- [ ] `entities/` and `data/` folders (created in Phases 2 and 4-6 when there is something to put in them)
+- [x] `entities/` folder (created in Phase 2)
+- [ ] `data/` folder (created in Phases 4-6 when there is something to put in it)
 
-## Phase 2 - Core movement rework
-- [ ] World auto-scrolls left to right; hexapod anchored on the left (~25-30% of screen width)
-- [ ] Remove jump (and the hop input)
-- [ ] `ScrollSystem`: one scroll speed drives backgrounds, ground and enemies
-- [ ] `BeatClock` (builds on `systems/musicClock.ts`): current beat, bar, phase, next downbeat
-- [ ] Aim stays on the mouse; decide whether A/D becomes a small nudge range or is removed
-- [ ] Split `MainScene` into entities (`Hexapod`, `Enemy`, `Bullet`) and systems
+## Phase 2 - Core movement rework  (DONE)
+- [x] World auto-scrolls left to right; hexapod anchored on the left (28% of screen width, `ANCHOR_X`)
+- [x] Remove jump (and the hop input); SPACE only starts/restarts
+- [x] `ScrollSystem`: one scroll speed drives backgrounds, ground and enemies (eases to 0 while latched/barraging)
+- [x] `BeatClock` (builds on `systems/musicClock.ts`): current beat, bar, phase, next downbeat
+- [x] Aim stays on the mouse (forward arc only); A/D is now a small nudge (+-14 px around the anchor, `NUDGE_RANGE`)
+- [x] Split `MainScene` into entities (`Hexapod`, `Enemy`, `Bullet`) and systems (`ScrollSystem`, `BeatClock`, `Particles`) + `ui/Hud`
+- [x] Enemies spawn just beyond the right edge and move left at scroll speed + their own speed
+- [ ] Browser play-test of the Phase 2 build: pacing of enemy approach (they now close at scroll + own speed), aim feel, nudge range
 
 ## Phase 3 - New player design
 - [ ] Bigger hexapod sprite (~56-72 px wide; decide whether to keep 320x180 or move to 480x270)
