@@ -10,6 +10,8 @@ export interface HudState {
   mode: Mode;
   /** Track time in seconds. */
   t: number;
+  /** True during the opening advance of a run (before the first barrage). */
+  intro: boolean;
   /** Position on the 20 s cycle bar, in seconds. */
   cyclePos: number;
   /** Position inside the current beat, 0..1 (drives the latch warning pulse). */
@@ -55,7 +57,7 @@ export class Hud {
       this.modeText.setText('');
       return;
     }
-    if (s.t < FIRST_BARRAGE_AT) {
+    if (s.intro) {
       this.modeText.setText('BARRAGE IN ' + (FIRST_BARRAGE_AT - s.t).toFixed(1)).setTint(0xb8c0d8);
     } else if (s.mode === 'latch') {
       const pulse = 0.12 + 0.18 * Math.max(0, Math.cos(s.beatFrac * Math.PI * 2));

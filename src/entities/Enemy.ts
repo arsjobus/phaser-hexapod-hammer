@@ -1,60 +1,116 @@
 import type Phaser from 'phaser';
-import { ANCHOR_X, GY } from '../config';
-
-export type EnemyType = 'drone' | 'crawler';
+import { GY, W } from '../config';
+import { ENEMIES, type EnemyDef, type EnemyType } from '../data/enemies';
+import { slotX, slotY } from '../data/waves';
+import type { SpawnOrder } from '../systems/waves';
+import { EnemyBrain, type BrainCtx, type BrainEvents } from './enemyBrain';
+import { HULL_HALF_H, HULL_HALF_W } from './Hexapod';
 
 /**
- * Enemies live in the scrolling world: they slide left at the scroll speed
- * (like the ground) plus their own walking/flying speed toward the hexapod.
+ * An enemy in the scrolling world: a sprite driven by an EnemyBrain. Data (stats, behaviour kind) comes from
+ * `data/enemies.ts`; where it goes comes from the wave that spawned it.
  */
 export class Enemy {
   readonly sprite: Phaser.GameObjects.Sprite;
+  readonly def: EnemyDef;
+  readonly brain: EnemyBrain;
   hp: number;
   dead = false;
-  private base: number; // drone hover baseline y
-  private readonly phase = Math.random() * 6; // drone bob phase
+  private flash = 0;
+  private backwards = false;
 
   private constructor(
     scene: Phaser.Scene,
     readonly type: EnemyType,
-    x: number,
-    y: number,
-    hp: number,
-    private readonly speed: number,
+    order: SpawnOrder,
   ) {
-    this.hp = hp;
-    this.base = y;
-    // Sheet art faces right; enemies always walk left toward the player.
-    this.sprite = scene.add.sprite(x, y, type).setDepth(5).setFlipX(true).play(type);
+    const d = ENEMIES[type];
+    this.def = d;
+    this.hp = d.hp;
+    const sx = slotX(order.slot);
+    const sy = d.ground ? GY : slotY(order.slot);
+    // Enemies always come in from just beyond the right edge (flyers may drop in from above it).
+    const startX = W + 14 + d.frame[0] / 2 + Math.random() * 10;
+    const startY = d.ground ? GY : order.entry === 'above' ? -14 : sy;
+    this.brain = new EnemyBrain(d, sx, sy, startX, startY, order.hold ?? d.hold, order.index);
+    // Sheet art faces right; enemies always face the hexapod (left).
+    this.sprite = scene.add
+      .sprite(startX, startY, d.key)
+      .setOrigin(0.5, d.ground ? 1 : 0.5)
+      .setDepth(5)
+      .setFlipX(true)
+      .play(d.key);
   }
 
-  /** Random enemy at screen x (callers pass an x just beyond the right edge). */
-  static spawn(scene: Phaser.Scene, x: number): Enemy {
-    if (Math.random() < 0.45) return new Enemy(scene, 'drone', x, 50 + Math.random() * 70, 3, 38 + Math.random() * 16);
-    return new Enemy(scene, 'crawler', x, GY - 6, 4, 26 + Math.random() * 12);
+  static create(scene: Phaser.Scene, order: SpawnOrder): Enemy {
+    return new Enemy(scene, order.type, order);
   }
 
   get x(): number {
-    return this.sprite.x;
+    return this.brain.x;
   }
 
-  update(dt: number, time: number, scrollSpeed: number, targetY: number): void {
+  get y(): number {
+    return this.brain.y;
+  }
+
+  /** Vertical centre of the hit box. */
+  private get cy(): number {
+    return this.def.ground ? this.brain.y - this.def.box.h / 2 : this.brain.y;
+  }
+
+  update(c: BrainCtx): BrainEvents {
+    const ev = this.brain.update(c);
     const s = this.sprite;
-    s.x -= (scrollSpeed + this.speed) * dt;
-    if (this.type === 'drone') {
-      if (s.x < ANCHOR_X + 130) this.base += (targetY - 14 - this.base) * 0.5 * dt; // lock onto the hexapod's height
-      s.y = this.base + Math.sin(time / 330 + this.phase) * 7;
+    s.setPosition(Math.round(this.brain.x), Math.round(this.brain.y));
+
+    // Walkers: the leg animation follows the speed relative to the GROUND - it runs backwards while the
+    // unit backpedals against the scroll and stops when the world is planted.
+    if (this.def.ground) {
+      const gs = this.brain.groundSpeed(c.scroll);
+      if (Math.abs(gs) < 4) {
+        if (!s.anims.isPaused) s.anims.pause();
+      } else {
+        if (s.anims.isPaused) s.anims.resume();
+        s.anims.timeScale = Math.min(2.2, Math.max(0.4, Math.abs(gs) / this.def.speed));
+        const back = gs < 0;
+        if (back !== this.backwards) {
+          this.backwards = back;
+          s.anims.reverse();
+        }
+      }
     }
+
+    // Hit flash beats the telegraph blink.
+    this.flash = Math.max(0, this.flash - c.dt);
+    if (this.flash > 0) s.setTintFill(0xffffff);
+    else if (this.brain.telegraph && Math.floor(c.time / 90) % 2 === 0) s.setTintFill(0xff5040);
+    else s.clearTint();
+    return ev;
   }
 
   /** Is a bullet at (px, py) inside this enemy's hit box? */
   contains(px: number, py: number): boolean {
-    return Math.abs(px - this.sprite.x) < 10 && Math.abs(py - this.sprite.y) < 9;
+    return Math.abs(px - this.brain.x) < this.def.box.w / 2 && Math.abs(py - this.cy) < this.def.box.h / 2;
   }
 
-  /** Is this enemy ramming a hexapod standing at (hx, hy)? */
-  rams(hx: number, hy: number): boolean {
-    return Math.abs(hx - this.sprite.x) < 18 && Math.abs(this.sprite.y - (hy - 10)) < 16;
+  /** Has this enemy reached the hull (hexapod x, hull-centre y)? Only rammers can. */
+  rams(hexX: number, hullY: number): boolean {
+    return (
+      this.def.ram > 0 &&
+      Math.abs(hexX - this.brain.x) < HULL_HALF_W + this.def.box.w / 2 &&
+      Math.abs(hullY - this.cy) < HULL_HALF_H + this.def.box.h / 2
+    );
+  }
+
+  hurt(dmg: number): void {
+    this.hp -= dmg;
+    this.flash = 0.05;
+  }
+
+  /** Where its bolts leave the barrel. */
+  muzzle(): { x: number; y: number } {
+    return { x: this.brain.x - this.def.box.w / 2, y: this.brain.y - this.def.frame[1] * 0.6 };
   }
 
   destroy(): void {

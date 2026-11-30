@@ -26,22 +26,31 @@ Legend: `[x]` done, `[ ]` to do. Each phase should end with a playable build (`n
 - [x] Enemies spawn just beyond the right edge and move left at scroll speed + their own speed
 - [ ] Browser play-test of the Phase 2 build: pacing of enemy approach (they now close at scroll + own speed), aim feel, nudge range
 
-## Phase 3 - New player design
-- [ ] Bigger hexapod sprite (~56-72 px wide; decide whether to keep 320x180 or move to 480x270)
-- [ ] Original futuristic walker design: armored hull, sensor head, hydraulic legs, glowing joints, back turret
-- [ ] Walk cycle (alternating tripod), latch animation (legs plant, hull lowers, stabilizers deploy), muzzle FX
-- [ ] Update `tools/gen_assets.py` (or move to hand-drawn sheets)
+## Phase 3 - New player design  (DONE, pending play-test)
+- [x] Bigger hexapod sprite: 72x48 frames, ~66 px wide. Decision: **keep 320x180** (the walker is ~20% of the screen width; no need to rescale backgrounds, HUD and enemies)
+- [x] Original futuristic walker design: armored hull, sensor head, hydraulic legs, glowing joints, back turret (3 heavy barrels)
+- [x] Layered rig: `hexapod_far.png` (far legs) + `hexapod_hull.png` + `hexapod_near.png` (near legs) share one origin. Legs belong to the ground and are never offset
+- [x] Walk cycle: 12 frames, alternating tripod, planted feet move at ground speed (`WALK_CYCLE_PX`); `SCROLL_SPEED` 72 px/s = one walk cycle per beat at 144 BPM
+- [x] Latch animation: 4 plant steps over `LATCH_TIME` (legs splay and plant, hull lowers 1-4 px, anchor spikes and glow, armor flares, reactor runs hot)
+- [x] No shake lift-off: ground rides the camera shake with the feet; the only hull motion during fire is a 1 px press DOWN onto the legs; scroll only starts after the feet release
+- [x] `tools/gen_assets.py` generates all of the above
+- [x] Sync fixes found while testing (see "How the sync works" in the README): missing barrage at every loop wrap, frame-quantized/jittery audio clock, hard-coded loop length, opening burst played with no fire
+- [ ] Muzzle FX upgrade (smoke, heat shimmer on the barrels) - current flash/casing/recoil kept
+- [ ] Browser play-test of the Phase 3 build: foot sliding on latch/release, hull press during the barrage, enemy approach pacing at the faster scroll, mp3 (Safari) offset via `AUDIO_OFFSET`
 
-## Phase 4 - Enemy system
-- [ ] Enemies spawn off-screen right and never pass behind the player
-- [ ] Data-driven waves: entry point, formation slot, then hold position by backpedaling at scroll speed
-- [ ] Enemy types: walkers, drones, flyers, ranged, heavies
-- [ ] Waves scheduled by beat/bar, not seconds
+## Phase 4 - Enemy system  (DONE, pending play-test)
+- [x] Enemies spawn just beyond the right edge (flyers may drop in from above it) and never pass behind the player: every unit has a `minGap` from the hexapod's x, rammers die on contact first
+- [x] Data-driven waves (`src/data/waves.ts`): entry point (`right` / `above`), formation slot (column + row), spawn beat, hold time. Units walk/fly to their slot, then hold it by backpedaling at the scroll speed (legs animate backwards against the scroll, stop when the world is planted)
+- [x] Enemy roster (`src/data/enemies.ts`): `crawler` (walker, rushes), `drone` (flyer, homes in), `swooper` (fast flyer, dives), `gunner` (ranged, aimed bolts that can be shot down), `heavy` (28 hp, slow, slams the hull). New sheets for swooper / gunner / heavy / bolt in `tools/gen_assets.py`
+- [x] Waves scheduled by beat/bar, not seconds: `WaveDirector` runs on the music's run-beat; the cycle script says which wave starts on which of the 12 bars and from which cycle of the run it appears. Attacks start on a bar line, with a one-beat blink warning; gunners fire on their own beat; heavies slam every 2 beats
+- [x] "Firing line" waves arrive during the advance, hold through the latch and are mown down by the barrage
+- [x] `data/` folder created; `BootScene` loads and animates every enemy from the data table
+- [ ] Browser play-test of the Phase 4 build: wave density per cycle (script in `CYCLE_SCRIPT`), hull damage balance (ram / bolt / slam values live in `ENEMIES`), gunner bolt speed, whether the heavy is too tanky for the light cannon
 
 ## Phase 5 - Music-sync overhaul
 - [ ] Beat map per track (JSON): sections, drops, barrage windows
 - [ ] Cycle state machine on bar boundaries: ADVANCE -> telegraphed LATCH ramp -> BARRAGE on the drop
-- [ ] Barrage fires on 16th/32nd notes locked to the track
+- [ ] Barrage fires on 16th/32nd notes locked to the track (already firing from the `SHOTS` table with a one-frame lead; move it to the beat map)
 - [ ] Beat-reactive visuals (screen shake, ground glow, muzzle flash on kicks)
 - [ ] Audio-offset calibration screen and a debug overlay showing effective latency
 - [ ] Waves and hazards trigger on bar lines

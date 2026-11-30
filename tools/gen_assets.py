@@ -31,72 +31,139 @@ def pt(d, x, y, c):
     d.point((int(x), int(y)), fill=c)
 
 
-# ---------------------------------------------------------------- hexapod (48x32, feet on row 29)
-def hexapod(phase, mode="walk"):
-    im, d = new(48, 32)
-    drop = 3 if mode == "latch" else 0
-    hy = 19 + drop
+# ---------------------------------------------------------------- hexapod (Phase 3: 72x48 frames, feet on row 45)
+# Three layers so the legs can stay glued to the ground while only the hull reacts to recoil:
+#   hexapod_far.png  far-side legs (behind the hull)   0-11 walk, 12 idle, 13-16 latch (plant) steps
+#   hexapod_hull.png armored hull + sensor head        0 normal, 1 latched (armor flared, reactor hot)
+#   hexapod_near.png near-side legs (in front)         same frame layout as the far sheet
+# Every frame is 72x48 and shares one origin, so the three sprites sit at the same x/y in the game;
+# the game only ever moves the hull (down 0-4 px while latching, +1 px on a heavy shot). Hip stubs reach
+# 3 px up into the hull so that nudge can never open a gap.
+HW, HH, FEET = 72, 48, 45
+HIP_Y = 27                      # hull underside / hip pivot row in the standing pose
+L1, L2 = 15.0, 23.0             # upper / lower leg length
+STRIDE = 9                      # half stride in px; one walk cycle = 2*STRIDE/STANCE = 30 px of ground
+STANCE = 0.6                    # fraction of the cycle a foot is planted (> 0.5 keeps both tripods overlapping)
+WALK_FRAMES, LATCH_STEPS = 12, 4
+HIPS_NEAR, HIPS_FAR = (20, 36, 52), (24, 40, 56)
+HIP_DROP = (1, 2, 3, 4)         # hull lowering per latch step (game uses the same table)
 
-    def legs(side):
-        col = (S3 if side == 0 else S1)
-        joint = (O1 if side == 0 else O2)
-        for i in range(3):
-            hx = (16 + i * 8) if side == 0 else (20 + i * 8)
-            ph = phase + math.pi * ((i + side) % 2)
-            if mode == "walk":
-                fx = hx - 7 * math.cos(ph)
-                lift = 5 * max(0, math.sin(ph))
-            elif mode == "latch":
-                fx = hx + (hx - 24) * 0.8 + (2 if side else -2)
-                lift = 0
+
+def walk_foot(hx, u):
+    """Foot target for walk-cycle position u (0..1): constant-speed stance, quick arced swing."""
+    base = hx + (hx - 36) * 0.30
+    if u < STANCE:
+        return base + STRIDE - 2 * STRIDE * (u / STANCE), FEET
+    s = (u - STANCE) / (1 - STANCE)
+    e = s * s * (3 - 2 * s)
+    return base - STRIDE + 2 * STRIDE * e, FEET - 7 * math.sin(math.pi * s)
+
+
+def knee_of(hip, foot, out):
+    """Two-bone IK; the knee bends away from the hull centre (out = +1 / -1) like a walker's hinge."""
+    hx, hy = hip
+    dx, dy = foot[0] - hx, foot[1] - hy
+    d = max(abs(L1 - L2) + 0.01, min(math.hypot(dx, dy), L1 + L2 - 0.01))
+    a = (L1 * L1 - L2 * L2 + d * d) / (2 * d)
+    h = math.sqrt(max(L1 * L1 - a * a, 0))
+    ux, uy = dx / math.hypot(dx, dy), dy / math.hypot(dx, dy)
+    px, py = -uy, ux
+    if px * out < 0:
+        px, py = -px, -py
+    return hx + ux * a + px * h, hy + uy * a + py * h
+
+
+def draw_leg(d, hip, foot, out, near, planted):
+    col, dark = (S3, S2) if near else (S2, S1)
+    joint = O1 if near else O2
+    kx, ky = knee_of(hip, foot, out)
+    hx, hy = hip
+    d.rectangle([hx - 1, hy - 3, hx + 1, hy], fill=S1, outline=K)             # hip stub (tucks into the hull)
+    d.line([(hx, hy), (round(kx), round(ky))], fill=col, width=2)               # upper leg
+    d.line([(round(kx), round(ky)), (round(foot[0]), round(foot[1]))], fill=col, width=2)   # lower leg
+    d.line([(hx + 1, hy + 1), (round(kx) + 1, round(ky) + 1)], fill=dark)       # shading edge
+    d.rectangle([round(kx) - 1, round(ky) - 1, round(kx) + 1, round(ky) + 1], fill=joint, outline=K)
+    fx, fy = round(foot[0]), round(foot[1])
+    d.rectangle([fx - 2, fy - 1, fx + 2, fy], fill=S4 if near else S3)          # foot pad
+    if planted:                                                                  # hydraulic anchor spike + glow
+        d.line([(fx, fy - 4), (fx, fy - 2)], fill=O1)
+        pt(d, fx - 3, fy, S4); pt(d, fx + 3, fy, S4)
+
+
+def legs_frame(near, kind, i):
+    """kind: 'walk' (i = 0..11), 'idle', 'latch' (i = 0..3)."""
+    im, d = new(HW, HH)
+    hips = HIPS_NEAR if near else HIPS_FAR
+    for n, hx in enumerate(hips):
+        out = 1 if hx >= 36 else -1
+        if kind == "walk":
+            u = (i / WALK_FRAMES + 0.5 * ((n + (0 if near else 1)) % 2)) % 1.0     # alternating tripods
+            foot, hy, planted = walk_foot(hx, u), HIP_Y, False
+        else:
+            idle = (hx + (hx - 36) * 0.30, FEET)
+            if kind == "idle":
+                foot, hy, planted = idle, HIP_Y, False
             else:
-                fx = hx + (-1 if side == 0 else 1)
-                lift = 0
-            fy = 29 - lift
-            kx = (hx + fx) / 2 + (hx - 24) * 0.45
-            ky = 22 - lift * 0.5 + (2 if mode == "latch" else 0)
-            d.line([(hx, hy), (kx, ky)], fill=col)
-            d.line([(kx, ky), (fx, fy)], fill=col)
-            pt(d, kx, ky, joint)
-            pt(d, fx, fy, S4 if side == 0 else S2)
-            if mode == "latch":                       # planted spike + piston
-                d.line([(fx, fy), (fx, fy - 1)], fill=O1)
-                pt(d, fx - 1, 29, S4); pt(d, fx + 1, 29, S4)
+                b = (i + 1) / LATCH_STEPS
+                wide = (hx + (hx - 36) * 0.85 + (2 if hx >= 36 else -2), FEET)       # planted, splayed stance
+                foot = (idle[0] + (wide[0] - idle[0]) * b, FEET)
+                hy, planted = HIP_Y + HIP_DROP[i], i >= LATCH_STEPS - 2
+        draw_leg(d, (hx, hy), foot, out, near, planted)
+    return im
 
-    legs(1)                                           # far legs (behind)
-    t = drop
-    d.rectangle([13, t + 9, 35, t + 19], fill=S2, outline=K)
-    for (x, y) in ((13, t + 9), (35, t + 9), (13, t + 19), (35, t + 19)):
-        pt(d, x, y, CLEAR)
-    d.rectangle([15, t + 9, 33, t + 10], fill=S3)
-    d.rectangle([15, t + 17, 33, t + 18], fill=S1)
-    d.rectangle([14, t + 13, 34, t + 14], fill=O1)
-    d.line([(14, t + 14), (34, t + 14)], fill=O2)
-    d.rectangle([35, t + 11, 40, t + 17], fill=S2, outline=K)
-    d.rectangle([37, t + 13, 39, t + 14], fill=R1)
-    pt(d, 38, t + 13, Y1)
-    d.rectangle([9, t + 11, 12, t + 17], fill=S1, outline=K)
-    pt(d, 10, t + 13, O1); pt(d, 10, t + 15, O2)
-    d.rectangle([20, t + 6, 28, t + 8], fill=S3, outline=K)                   # turret ring
-    for x in (17, 19, 29, 31):
-        pt(d, x, t + 11, K)
-    legs(0)                                           # near legs (in front)
+
+def hull_frame(latched):
+    im, d = new(HW, HH)
+    heat = Y1 if latched else O1
+    # rear engine block + exhaust
+    d.rectangle([5, 15, 11, 27], fill=S1, outline=K)
+    for y in (18, 21, 24):
+        d.line([(6, y), (10, y)], fill=heat if latched else O2)
+    d.rectangle([3, 19, 4, 22], fill=O2); pt(d, 3, 20, Y1)
+    # main armored body
+    body = [(13, 14), (53, 14), (58, 18), (58, 25), (54, 28), (14, 28), (10, 25), (10, 17)]
+    d.polygon(body, fill=S2, outline=K)
+    d.rectangle([14, 15, 52, 16], fill=S3)                                       # top armor plate
+    d.line([(14, 15), (52, 15)], fill=S4)
+    d.rectangle([12, 26, 54, 27], fill=S1)                                       # belly plate
+    d.rectangle([15, 21, 51, 22], fill=heat)                                     # reactor strip
+    d.line([(15, 23), (51, 23)], fill=O2)
+    for x in (20, 30, 40):                                                       # armor seams
+        d.line([(x, 17), (x, 20)], fill=K)
+    # sensor head (faces right)
+    d.polygon([(58, 17), (65, 19), (68, 22), (66, 26), (58, 26)], fill=S2, outline=K)
+    d.rectangle([61, 21, 67, 22], fill=R1)
+    pt(d, 66, 21, Y1); pt(d, 67, 22, Y1)
+    d.line([(59, 18), (63, 19)], fill=S3)
+    # turret mount ring
+    d.rectangle([27, 11, 41, 13], fill=S3, outline=K)
+    d.rectangle([30, 9, 38, 10], fill=S2, outline=K)
+    # antenna
+    d.line([(49, 14), (49, 7)], fill=S3); pt(d, 49, 6, R1)
+    if latched:                                                                  # armor flared, warning lights
+        d.polygon([(14, 14), (22, 11), (24, 14)], fill=S3, outline=K)
+        d.polygon([(52, 14), (46, 11), (44, 14)], fill=S3, outline=K)
+        pt(d, 18, 18, R1); pt(d, 48, 18, R1); pt(d, 33, 18, R1)
+        d.line([(15, 22), (51, 22)], fill=WH)
     return im
 
 
 def turret():
-    im, d = new(28, 12)
-    d.rectangle([0, 2, 9, 10], fill=S3, outline=K)
-    d.rectangle([1, 3, 8, 4], fill=O1)
-    d.rectangle([2, 8, 8, 9], fill=S1)
-    for y in (3, 6, 8):                                # three heavy barrels
-        d.rectangle([9, y, 24, y], fill=S4)
-        d.line([(9, y + 1), (24, y + 1)], fill=S2)
-    d.rectangle([9, 2, 9, 9], fill=S1)
-    d.rectangle([17, 2, 18, 9], fill=S1)                # barrel clamp
-    d.rectangle([24, 2, 27, 9], fill=S3, outline=K)     # muzzle brake
-    pt(d, 26, 4, K); pt(d, 26, 7, K)
-    d.rectangle([5, 5, 6, 6], fill=O1)
+    """36x14, pivot at (6, 7); three heavy barrels."""
+    im, d = new(36, 14)
+    d.rectangle([0, 2, 13, 12], fill=S3, outline=K)                               # breech / receiver
+    d.rectangle([1, 3, 12, 4], fill=O1)
+    d.rectangle([2, 10, 12, 11], fill=S1)
+    d.rectangle([3, 6, 4, 8], fill=O1)
+    for y in (3, 6, 9):                                                            # three barrels
+        d.rectangle([13, y, 31, y + 1], fill=S4)
+        d.line([(13, y + 2), (31, y + 2)], fill=S2)
+    d.rectangle([13, 2, 14, 12], fill=S1)
+    d.rectangle([22, 2, 23, 12], fill=S1)                                          # barrel clamp
+    d.rectangle([31, 2, 35, 12], fill=S3, outline=K)                               # muzzle brake
+    for y in (4, 7, 10):
+        pt(d, 33, y, K)
+    d.rectangle([8, 6, 9, 8], fill=O2)
     return im
 
 
@@ -133,6 +200,84 @@ def crawler(k):
         up = (k + i) % 2
         d.line([(x, 8), (x + (1 if up else -1), 10 + (0 if up else 1))], fill=S3)
     return im
+
+
+def swooper(k):
+    """20x12 fast flyer: dart-shaped hull, swept wings that beat (3 frames)."""
+    im, d = new(20, 12)
+    body, dark = C(200, 70, 40), C(130, 40, 40)
+    wy = [0, 3, 8][k]
+    d.polygon([(7, 5), (2, wy), (11, 5)], fill=S3, outline=K)                  # rear wing (swept back)
+    d.polygon([(3, 6), (14, 3), (19, 6), (14, 9)], fill=body, outline=K)        # hull
+    d.polygon([(3, 6), (9, 5), (14, 9)], fill=dark)
+    d.polygon([(9, 6), (4, 11 - wy // 2), (12, 6)], fill=S2, outline=K)         # near wing
+    pt(d, 15, 5, Y1); pt(d, 16, 5, WH)                                          # eye
+    pt(d, 1, 6, O1); pt(d, 2, 6, Y1)                                            # thruster
+    return im
+
+
+def gunner(k):
+    """22x24 ranged walker, feet on row 23: reverse-knee legs, back pack, forward cannon (4 frames)."""
+    im, d = new(22, 24)
+    body, dark = C(110, 40, 100), C(66, 24, 70)
+    ph = k * 2 * math.pi / 4
+
+    def leg(hx, phase, col):
+        fx = hx + 3 * math.cos(phase)
+        lift = 2 * max(0, math.sin(phase))
+        fy = 23 - lift
+        kx = hx - 3 + (fx - hx) * 0.4
+        d.line([(hx, 16), (round(kx), 19)], fill=col, width=2)
+        d.line([(round(kx), 19), (round(fx), round(fy))], fill=col, width=2)
+        d.rectangle([round(fx) - 1, round(fy), round(fx) + 2, round(fy)], fill=S3)
+    leg(8, ph + math.pi, S1)                                                    # far leg
+    d.rectangle([3, 8, 6, 14], fill=S1, outline=K)                              # back pack
+    pt(d, 4, 10, O1); pt(d, 4, 12, O2)
+    d.rectangle([6, 7, 15, 16], fill=body, outline=K)                           # torso
+    d.rectangle([7, 8, 14, 9], fill=C(150, 70, 140))
+    d.rectangle([7, 14, 14, 15], fill=dark)
+    d.rectangle([10, 3, 16, 7], fill=body, outline=K)                           # head
+    d.rectangle([13, 4, 16, 5], fill=R1); pt(d, 16, 4, Y1)                      # visor
+    d.rectangle([14, 10, 21, 12], fill=S3, outline=K)                           # cannon
+    d.rectangle([20, 10, 21, 12], fill=S1); pt(d, 21, 11, R1)
+    leg(12, ph, S2)                                                             # near leg
+    return im
+
+
+def heavy(k):
+    """36x30 armored walker, feet on row 29: slab torso, shoulder plates, piston legs (4 frames)."""
+    im, d = new(36, 30)
+    body, plate, dark = C(120, 34, 70), C(168, 56, 92), C(70, 20, 52)
+    ph = k * 2 * math.pi / 4
+
+    def leg(hx, phase, col):
+        fx = hx + 3 * math.cos(phase)
+        lift = 2 * max(0, math.sin(phase))
+        top, bot = 19, 29 - lift
+        d.rectangle([round(fx) - 3, round(top), round(fx) + 3, round(bot) - 3], fill=col, outline=K)
+        d.rectangle([round(fx) - 4, round(bot) - 2, round(fx) + 4, round(bot)], fill=S3, outline=K)
+        d.line([(round(fx) + 1, top + 1), (round(fx) + 1, round(bot) - 4)], fill=S3)   # piston
+    leg(11, ph + math.pi, dark)                                                 # far leg
+    d.polygon([(6, 8), (30, 8), (33, 12), (33, 19), (4, 19), (3, 12)], fill=body, outline=K)   # torso
+    d.rectangle([6, 9, 30, 11], fill=plate)                                     # top armor
+    d.line([(6, 9), (30, 9)], fill=C(210, 100, 130))
+    d.rectangle([1, 5, 9, 13], fill=plate, outline=K)                           # rear shoulder
+    d.rectangle([26, 5, 35, 13], fill=plate, outline=K)                         # front shoulder
+    for x in (3, 7, 28, 32):
+        pt(d, x, 6, O1)                                                         # shoulder studs
+    d.rectangle([27, 14, 34, 16], fill=K); d.rectangle([29, 14, 34, 15], fill=R1); pt(d, 33, 14, Y1)  # visor slit
+    for x in (10, 14, 18):                                                      # belly vents
+        d.line([(x, 14), (x, 17)], fill=O2); pt(d, x, 14, O1)
+    d.line([(9, 4), (11, 7)], fill=S3); d.line([(13, 3), (15, 7)], fill=S3)     # roof spikes
+    leg(24, ph, body)                                                           # near leg
+    return im
+
+
+def bolt():
+    im, d = new(6, 6)
+    d.ellipse([0, 0, 5, 5], fill=R1)
+    d.rectangle([2, 2, 3, 3], fill=Y1)
+    im.save(f"{OUT}/bolt.png")
 
 
 def explosion(k):
@@ -275,12 +420,19 @@ def font():
 
 
 if __name__ == "__main__":
-    frames = [hexapod(k * 2 * math.pi / 6) for k in range(6)] + [hexapod(0, "latch"), hexapod(0, "idle")]
-    sheet(frames, "hexapod.png")                                       # 0-5 walk, 6 latch, 7 idle
+    for near, name in ((False, "hexapod_far.png"), (True, "hexapod_near.png")):
+        frames = [legs_frame(near, "walk", k) for k in range(WALK_FRAMES)]
+        frames += [legs_frame(near, "idle", 0)] + [legs_frame(near, "latch", k) for k in range(LATCH_STEPS)]
+        sheet(frames, name)                                            # 0-11 walk, 12 idle, 13-16 latch steps
+    sheet([hull_frame(False), hull_frame(True)], "hexapod_hull.png")   # 0 normal, 1 latched
     turret().save(f"{OUT}/turret.png")
     sheet([flash(k) for k in range(3)], "flash.png")
     sheet([drone(k) for k in range(3)], "drone.png")
     sheet([crawler(k) for k in range(4)], "crawler.png")
+    sheet([swooper(k) for k in range(3)], "swooper.png")
+    sheet([gunner(k) for k in range(4)], "gunner.png")
+    sheet([heavy(k) for k in range(4)], "heavy.png")
+    bolt()
     sheet([explosion(k) for k in range(6)], "explosion.png")
     bullets(); ground(); sky()
     skyline("far", 320, 110, C(66, 26, 84), 30, 90, C(255, 150, 90), False)

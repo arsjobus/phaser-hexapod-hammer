@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { FONT_CHARS } from '../config';
+import { ENEMIES } from '../data/enemies';
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -8,12 +9,14 @@ export class BootScene extends Phaser.Scene {
 
   preload(): void {
     const L = this.load;
-    L.spritesheet('hex', 'assets/hexapod.png', { frameWidth: 48, frameHeight: 32 });
+    L.spritesheet('hex_far', 'assets/hexapod_far.png', { frameWidth: 72, frameHeight: 48 });
+    L.spritesheet('hex_hull', 'assets/hexapod_hull.png', { frameWidth: 72, frameHeight: 48 });
+    L.spritesheet('hex_near', 'assets/hexapod_near.png', { frameWidth: 72, frameHeight: 48 });
     L.spritesheet('flash', 'assets/flash.png', { frameWidth: 16, frameHeight: 16 });
-    L.spritesheet('drone', 'assets/drone.png', { frameWidth: 16, frameHeight: 12 });
-    L.spritesheet('crawler', 'assets/crawler.png', { frameWidth: 16, frameHeight: 12 });
+    // Every enemy sheet comes from the data table (data/enemies.ts).
+    for (const d of Object.values(ENEMIES)) L.spritesheet(d.key, `assets/${d.key}.png`, { frameWidth: d.frame[0], frameHeight: d.frame[1] });
     L.spritesheet('boom', 'assets/explosion.png', { frameWidth: 24, frameHeight: 24 });
-    ['turret', 'bullet_s', 'bullet_b', 'casing', 'ground', 'sky', 'far', 'mid', 'font'].forEach((k) =>
+    ['turret', 'bullet_s', 'bullet_b', 'bolt', 'casing', 'ground', 'sky', 'far', 'mid', 'font'].forEach((k) =>
       L.image(k, `assets/${k}.png`),
     );
     L.audio('music', ['assets/audio/hexapod_hammer.ogg', 'assets/audio/hexapod_hammer.mp3']);
@@ -21,8 +24,9 @@ export class BootScene extends Phaser.Scene {
 
   create(): void {
     const A = this.anims;
-    A.create({ key: 'drone', frames: A.generateFrameNumbers('drone', { start: 0, end: 2 }), frameRate: 10, repeat: -1 });
-    A.create({ key: 'crawler', frames: A.generateFrameNumbers('crawler', { start: 0, end: 3 }), frameRate: 10, repeat: -1 });
+    for (const d of Object.values(ENEMIES)) {
+      A.create({ key: d.key, frames: A.generateFrameNumbers(d.key, { start: 0, end: d.frames - 1 }), frameRate: d.fps, repeat: -1 });
+    }
     A.create({ key: 'boom', frames: A.generateFrameNumbers('boom', { start: 0, end: 5 }), frameRate: 24, repeat: 0 });
     this.cache.bitmapFont.add(
       'px',

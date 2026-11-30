@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { BAR, BEAT, BEATS_PER_BAR } from '../config';
+import { BAR, BEAT, BEATS_PER_BAR, BEATS_PER_LOOP } from '../config';
 import type { Mode } from '../types';
 import { phaseAt } from './cycle';
 import { MusicClock } from './musicClock';
@@ -15,12 +15,18 @@ export interface BeatState {
   beatInBar: number;
   /** Whole bars since the track start (0-based). */
   bar: number;
+  /** Beats since the run started, counting across loops of the track (monotonic apart from sub-frame jitter). */
+  runBeat: number;
   /** Seconds until the next bar line (downbeat). */
   nextDownbeat: number;
   /** Gameplay mode at this moment of the 20 s barrage cycle. */
   mode: Mode;
-  /** Seconds into the barrage cycle (0 until the first barrage). */
+  /** Seconds into the current 20 s cycle (0 during the opening advance). */
   p: number;
+  /** Times the track has wrapped (0 on the first pass). */
+  loop: number;
+  /** Unique id of the barrage in progress (-1 when not barraging); lets the gun fire each barrage exactly once. */
+  barrageId: number;
 }
 
 /**
@@ -41,19 +47,22 @@ export class BeatClock {
 
   /** Advance one frame and return the current musical state. */
   update(dt: number): BeatState {
-    const t = this.music.now(dt);
+    const { t, loop } = this.music.now(dt);
     const beats = t / BEAT;
     const beat = Math.floor(beats);
-    const { mode, p } = phaseAt(t);
+    const { mode, p, barrageId } = phaseAt(t, loop);
     return {
       t,
       beat,
       beatFrac: beats - beat,
+      runBeat: loop * BEATS_PER_LOOP + beats,
       beatInBar: beat % BEATS_PER_BAR,
       bar: Math.floor(t / BAR),
       nextDownbeat: BAR - (t % BAR),
       mode,
       p,
+      loop,
+      barrageId,
     };
   }
 }
