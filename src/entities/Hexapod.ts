@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ANCHOR_X, GY, HULL_DROP, LATCH_STEPS, LATCH_TIME, NUDGE_RANGE, NUDGE_SPEED, SPRITE_H, WALK_CYCLE_PX, WALK_FRAMES } from '../config';
+import { ANCHOR_X, GY, HULL_DROP, INVULN_TIME, LATCH_STEPS, LATCH_TIME, NUDGE_RANGE, NUDGE_SPEED, SPRITE_H, WALK_CYCLE_PX, WALK_FRAMES } from '../config';
 
 export interface HexapodInput {
   /** True while latching or barraging: legs are clamped, no nudging. */
@@ -141,8 +141,15 @@ export class Hexapod {
   takeHit(n: number): boolean {
     if (this.inv > 0) return false;
     this.hp -= n;
-    this.inv = 0.25;
+    this.inv = INVULN_TIME;
     this.flash = 0.08;
     return true;
+  }
+
+  /** Patch the hull (capped at full health). Returns how many points were actually restored. */
+  repair(n: number): number {
+    const before = this.hp;
+    this.hp = Math.min(100, this.hp + n);
+    return this.hp - before;
   }
 }

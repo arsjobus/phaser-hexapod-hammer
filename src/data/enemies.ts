@@ -1,4 +1,8 @@
-/** Enemy roster (Phase 4). Pure data: the behaviour lives in `entities/enemyBrain.ts`. */
+/**
+ * Enemy roster (Phase 4). Pure data: the behaviour lives in `entities/enemyBrain.ts`.
+ * Phase 5 toned the numbers down (less hp, slower attacks, less damage); the lessons in `curriculum.ts` then
+ * scale the damage again while the player is still learning.
+ */
 
 export type EnemyType = 'crawler' | 'drone' | 'swooper' | 'gunner' | 'heavy';
 
@@ -47,13 +51,13 @@ export interface EnemyDef {
 
 export const ENEMIES: Record<EnemyType, EnemyDef> = {
   // walker: small scuttler, rushes the hull
-  crawler: { key: 'crawler', frame: [16, 12], frames: 4, fps: 10, ground: true, hp: 4, score: 1, speed: 30, hold: 4, attack: 'charge', attackSpeed: 52, box: { w: 20, h: 14 }, ram: 8, minGap: 20 },
+  crawler: { key: 'crawler', frame: [16, 12], frames: 4, fps: 10, ground: true, hp: 3, score: 1, speed: 30, hold: 4, attack: 'charge', attackSpeed: 44, box: { w: 20, h: 14 }, ram: 6, minGap: 20 },
   // light flyer: hovers in formation, then homes in on the hull's height
-  drone: { key: 'drone', frame: [16, 12], frames: 3, fps: 10, ground: false, hp: 3, score: 1, speed: 46, hold: 6, attack: 'charge', attackSpeed: 42, box: { w: 20, h: 16 }, ram: 8, minGap: 20 },
+  drone: { key: 'drone', frame: [16, 12], frames: 3, fps: 10, ground: false, hp: 2, score: 1, speed: 46, hold: 6, attack: 'charge', attackSpeed: 36, box: { w: 20, h: 16 }, ram: 6, minGap: 20 },
   // fast flyer: arrives high, then dives on the hull
-  swooper: { key: 'swooper', frame: [20, 12], frames: 3, fps: 12, ground: false, hp: 3, score: 2, speed: 64, hold: 8, attack: 'dive', attackSpeed: 150, box: { w: 20, h: 12 }, ram: 10, minGap: 20 },
+  swooper: { key: 'swooper', frame: [20, 12], frames: 3, fps: 12, ground: false, hp: 2, score: 2, speed: 64, hold: 8, attack: 'dive', attackSpeed: 120, box: { w: 20, h: 12 }, ram: 7, minGap: 20 },
   // ranged: holds its slot and shoots aimed bolts you can shoot down
-  gunner: { key: 'gunner', frame: [22, 24], frames: 4, fps: 8, ground: true, hp: 6, score: 2, speed: 40, hold: 0, attack: 'shoot', attackSpeed: 0, box: { w: 16, h: 22 }, ram: 0, minGap: 70, fireEvery: 4, shotSpeed: 95, shotDmg: 5 },
+  gunner: { key: 'gunner', frame: [22, 24], frames: 4, fps: 8, ground: true, hp: 5, score: 2, speed: 40, hold: 0, attack: 'shoot', attackSpeed: 0, box: { w: 16, h: 22 }, ram: 0, minGap: 70, fireEvery: 6, shotSpeed: 78, shotDmg: 4 },
   // heavy: armored, slow, soaks a lot of fire, pounds the hull once it arrives
-  heavy: { key: 'heavy', frame: [36, 30], frames: 4, fps: 5, ground: true, hp: 28, score: 5, speed: 24, hold: 8, attack: 'slam', attackSpeed: 20, box: { w: 30, h: 28 }, ram: 0, minGap: 50, slamEvery: 2, slamDmg: 8 },
+  heavy: { key: 'heavy', frame: [36, 30], frames: 4, fps: 5, ground: true, hp: 20, score: 5, speed: 24, hold: 8, attack: 'slam', attackSpeed: 20, box: { w: 30, h: 28 }, ram: 0, minGap: 50, slamEvery: 3, slamDmg: 6 },
 };

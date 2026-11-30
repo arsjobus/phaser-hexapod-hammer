@@ -47,13 +47,25 @@ Legend: `[x]` done, `[ ]` to do. Each phase should end with a playable build (`n
 - [x] `data/` folder created; `BootScene` loads and animates every enemy from the data table
 - [ ] Browser play-test of the Phase 4 build: wave density per cycle (script in `CYCLE_SCRIPT`), hull damage balance (ram / bolt / slam values live in `ENEMIES`), gunner bolt speed, whether the heavy is too tanky for the light cannon
 
-## Phase 5 - Music-sync overhaul
-- [ ] Beat map per track (JSON): sections, drops, barrage windows
-- [ ] Cycle state machine on bar boundaries: ADVANCE -> telegraphed LATCH ramp -> BARRAGE on the drop
-- [ ] Barrage fires on 16th/32nd notes locked to the track (already firing from the `SHOTS` table with a one-frame lead; move it to the beat map)
-- [ ] Beat-reactive visuals (screen shake, ground glow, muzzle flash on kicks)
-- [ ] Audio-offset calibration screen and a debug overlay showing effective latency
-- [ ] Waves and hazards trigger on bar lines
+## Phase 5 - Music-sync overhaul + learning curve  (DONE, pending play-test)
+- [x] Beat map per track (`src/data/beatmaps/hexapod_hammer.json`): BPM, cycle length, sections (barrage / advance / latch), accent beats, named fire patterns - all in beats. Parsed and validated at start-up (`src/data/beatmap.ts`); `config.ts` derives its timing constants from it
+- [x] Cycle state machine on bar boundaries (`systems/cycle.ts`): ADVANCE -> telegraphed ramp (last bar: world slows to 55%, `LATCH IN n` countdown, edge pulse) -> LATCH -> BARRAGE on the drop. The validator rejects a map whose sections do not start and end on bar lines
+- [x] Barrage fire comes from the beat map pattern (36 shots: 28 sixteenths + 8 thirty-seconds) instead of the hard-coded `SHOTS` table
+- [x] Sync fix: a run now starts on the map's `startBeat` (bar 2). Before, `START_AT` was 0 although the docs said 3.3 s, so the first run opened over the 0:00 raid-fire burst and the latch clanks (16.7-20 s) played over a walking hexapod. The first cycle is now a normal cycle minus its opening barrage
+- [x] Light cannon fires on the 8th notes (was a 0.22 s timer), accent beats get the bigger muzzle flash and recoil
+- [x] Beat-reactive visuals (`systems/beatFx.ts`): ground glow and a faint skyline wash pulse every beat and hit hard on the map's accents; latch clanks shake the ground
+- [x] Audio-offset calibration scene (press C on the title screen): click track on the Web Audio clock, taps read from DOM events, median error saved to localStorage and applied by `MusicClock`
+- [x] Debug overlay (F2): clock source, reported output/base latency, applied offset, effective latency, frame time, beat flash
+- [x] Waves start on bar lines (since Phase 4); each lesson now owns its own wave script
+- [ ] Hazards on bar lines - nothing to schedule until hazards exist (terrain, later phase)
+- [ ] Beat map from audio analysis instead of by hand (the bass peaks in the .ogg sit ~25 ms after the grid, worth measuring in-browser with the calibration scene)
+
+### Phase 5 learning curve (introduction -> practice -> mastery)
+- [x] `src/data/curriculum.ts`: every enemy type is met in three steps - INTRO (new enemy alone, one-line tip, damage x0.5), PRACTICE (mixed with what is known, x0.75), MASTERY (full mixes, full damage, loops forever). 10 lessons over 14 cycles: crawlers, drones, practice, gunners, swoopers, practice (2 cycles), heavy, practice (2 cycles), mastery I (4 cycles), mastery II
+- [x] Lesson badge under the hull bar (`INTRO DRONES`, `PRACTICE FULL PATROL`, `MASTERY`) and a one-line coach (`ui/Coach.ts`) keyed to bars of the cycle; tips are validated against the pixel font and the screen width
+- [x] Difficulty toned down: enemy hp, ram/bolt/slam damage and attack speeds lowered (`data/enemies.ts`), gunners fire every 6 beats instead of 4, heavy slams every 3 beats instead of 2, 0.5 s invulnerability after a hit (was 0.25 s), hull repairs +10 when a barrage ends
+- [ ] Play-test the curve: is cycle 0 (16.7 s) a calm enough first minute, are the tips readable, is mastery II too soft/hard after the new numbers (all numbers live in `ENEMIES`, `LESSONS`, `BARRAGE_REPAIR`, `INVULN_TIME`)
+- [ ] Retry from the lesson reached instead of from cycle 0 (needs a run-cycle offset in `BeatClock`; do it with the save system in Phase 8)
 
 ## Phase 6 - Level framework (10 levels)
 - [ ] Level definition format: track, BPM, backgrounds, wave script, mini-boss slot, boss

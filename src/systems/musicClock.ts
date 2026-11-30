@@ -1,11 +1,43 @@
 import Phaser from 'phaser';
 import { AUDIO_OFFSET, START_AT, TRACK } from '../config';
+import { currentOffset } from './calibration';
 
 export interface ClockReading {
   /** Seconds into the current pass of the (looping) track. */
   t: number;
   /** How many times the track has wrapped since the run started. */
   loop: number;
+}
+
+export interface ClockInfo {
+  /** Where the time comes from: the output timestamp (best), plain context time, or accumulated frame time. */
+  source: 'timestamp' | 'context' | 'frame';
+  state: string;
+  /** Latency the browser reports, in seconds. */
+  baseLatency: number;
+  outputLatency: number;
+  /** Total offset applied on top of the audio clock: build constant + the player's calibration. */
+  offset: number;
+}
+
+/** The browser's output timestamp as a (context time, performance time) pair, or null when unusable. */
+function outputStamp(c: AudioContext): { ctx: number; perf: number } | null {
+  if (c.state !== 'running' || typeof c.getOutputTimestamp !== 'function') return null;
+  const ts = c.getOutputTimestamp();
+  if (ts.contextTime !== undefined && ts.performanceTime !== undefined && ts.performanceTime > 0 && ts.contextTime > 0) {
+    return { ctx: ts.contextTime, perf: ts.performanceTime };
+  }
+  return null;
+}
+
+/**
+ * Audio time (context seconds) that is coming out of the speakers at the given performance.now() moment
+ * (default: right now). Pass an event's `timeStamp` to ask "what was audible when the player pressed the key".
+ */
+export function audibleTime(c: AudioContext, perfMs: number = performance.now()): number {
+  const ts = outputStamp(c);
+  if (ts) return ts.ctx + (perfMs - ts.perf) / 1000;
+  return c.currentTime - (c.outputLatency || c.baseLatency || 0);
 }
 
 /**
@@ -24,6 +56,8 @@ export class MusicClock {
   private len = TRACK;
   private fallT = START_AT;
   private last = 0;
+  /** Build constant + the player's calibration, fixed when the scene starts. */
+  private readonly offset = AUDIO_OFFSET + currentOffset();
 
   constructor(private readonly sound: Phaser.Sound.BaseSoundManager) {}
 
@@ -40,15 +74,17 @@ export class MusicClock {
     });
   }
 
-  /** Audio time that is coming out of the speakers right now (context seconds). */
-  private audible(c: AudioContext): number {
-    if (c.state === 'running' && typeof c.getOutputTimestamp === 'function') {
-      const ts = c.getOutputTimestamp();
-      if (ts.contextTime !== undefined && ts.performanceTime !== undefined && ts.performanceTime > 0 && ts.contextTime > 0) {
-        return ts.contextTime + (performance.now() - ts.performanceTime) / 1000;
-      }
-    }
-    return c.currentTime - (c.outputLatency || c.baseLatency || 0);
+  /** What the clock is doing, for the debug overlay. */
+  info(): ClockInfo {
+    const c = this.ctx;
+    if (!c) return { source: 'frame', state: 'no web audio', baseLatency: 0, outputLatency: 0, offset: this.offset };
+    return {
+      source: outputStamp(c) ? 'timestamp' : 'context',
+      state: c.state,
+      baseLatency: c.baseLatency || 0,
+      outputLatency: c.outputLatency || 0,
+      offset: this.offset,
+    };
   }
 
   /** Advance one frame and read the clock. */
@@ -56,7 +92,7 @@ export class MusicClock {
     const c = this.ctx;
     let T: number;
     if (c) {
-      T = this.t0 === null ? START_AT : this.audible(c) - this.t0 + AUDIO_OFFSET; // t0 already includes START_AT
+      T = this.t0 === null ? START_AT : audibleTime(c) - this.t0 + this.offset; // t0 already includes START_AT
     } else {
       this.fallT += dt; // no Web Audio (HTML5 audio fallback): accumulate frame time
       T = this.fallT;

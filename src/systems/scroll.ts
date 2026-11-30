@@ -24,8 +24,9 @@ export class ScrollSystem {
     return this;
   }
 
-  update(dt: number, planted: boolean): void {
-    const target = planted ? 0 : SCROLL_SPEED;
+  /** `scale` (0..1) slows the advance, used by the telegraphed ramp before the latch. */
+  update(dt: number, planted: boolean, scale = 1): void {
+    const target = planted ? 0 : SCROLL_SPEED * scale;
     this.speed += (target - this.speed) * Math.min(1, dt * (planted ? 14 : 8));
     this.distance += this.speed * dt;
     // Integer tile offsets keep the pixel art crisp.

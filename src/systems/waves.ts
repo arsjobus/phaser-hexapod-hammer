@@ -20,7 +20,8 @@ interface Due {
 
 /**
  * Turns the data scripts into spawns. Time is the music's run-beat, never seconds: each bar line schedules the
- * waves the script lists for that bar of the 12-bar cycle, and each member spawns on its own beat inside the bar.
+ * waves the current lesson's script lists for that bar of the 12-bar cycle (`scriptFor(cycle)`), and each member
+ * spawns on its own beat inside the bar.
  * Pure logic (no Phaser), so it can be simulated headlessly.
  */
 export class WaveDirector {
@@ -28,7 +29,7 @@ export class WaveDirector {
   private queue: Due[] = [];
 
   constructor(
-    private readonly script: readonly ScriptEntry[],
+    private readonly scriptFor: (cycle: number) => readonly ScriptEntry[],
     private readonly waves: Readonly<Record<string, WaveDef>>,
   ) {}
 
@@ -56,10 +57,8 @@ export class WaveDirector {
   private schedule(runBar: number): void {
     const cycle = Math.floor(runBar / BARS_PER_CYCLE);
     const barInCycle = runBar % BARS_PER_CYCLE;
-    for (const s of this.script) {
+    for (const s of this.scriptFor(cycle)) {
       if (s.bar !== barInCycle) continue;
-      if (s.minCycle !== undefined && cycle < s.minCycle) continue;
-      if (s.maxCycle !== undefined && cycle > s.maxCycle) continue;
       const wave = this.waves[s.wave];
       if (!wave) continue;
       wave.members.forEach((m, index) => {

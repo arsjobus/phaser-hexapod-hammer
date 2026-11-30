@@ -1,10 +1,9 @@
 import type Phaser from 'phaser';
 import { BAR, BEAT, BEATS_PER_BAR, BEATS_PER_LOOP } from '../config';
-import type { Mode } from '../types';
-import { phaseAt } from './cycle';
-import { MusicClock } from './musicClock';
+import { phaseAt, type PhaseInfo } from './cycle';
+import { MusicClock, type ClockInfo } from './musicClock';
 
-export interface BeatState {
+export interface BeatState extends PhaseInfo {
   /** Seconds into the (looping) track. */
   t: number;
   /** Whole beats since the track start (0-based). */
@@ -19,19 +18,13 @@ export interface BeatState {
   runBeat: number;
   /** Seconds until the next bar line (downbeat). */
   nextDownbeat: number;
-  /** Gameplay mode at this moment of the 20 s barrage cycle. */
-  mode: Mode;
-  /** Seconds into the current 20 s cycle (0 during the opening advance). */
-  p: number;
   /** Times the track has wrapped (0 on the first pass). */
   loop: number;
-  /** Unique id of the barrage in progress (-1 when not barraging); lets the gun fire each barrage exactly once. */
-  barrageId: number;
 }
 
 /**
- * Musical position of the track: beat, bar, cycle phase and time to the next downbeat.
- * Builds on MusicClock (AudioContext time) so everything stays locked to the audio.
+ * Musical position of the track: beat, bar, cycle state and time to the next downbeat.
+ * Builds on MusicClock (AudioContext time) and the beat map, so everything stays locked to the audio.
  */
 export class BeatClock {
   private readonly music: MusicClock;
@@ -45,13 +38,18 @@ export class BeatClock {
     this.music.bind(music);
   }
 
+  /** What the clock is doing (source, reported latency, applied offset) for the debug overlay. */
+  info(): ClockInfo {
+    return this.music.info();
+  }
+
   /** Advance one frame and return the current musical state. */
   update(dt: number): BeatState {
     const { t, loop } = this.music.now(dt);
     const beats = t / BEAT;
     const beat = Math.floor(beats);
-    const { mode, p, barrageId } = phaseAt(t, loop);
     return {
+      ...phaseAt(t, loop),
       t,
       beat,
       beatFrac: beats - beat,
@@ -59,10 +57,7 @@ export class BeatClock {
       beatInBar: beat % BEATS_PER_BAR,
       bar: Math.floor(t / BAR),
       nextDownbeat: BAR - (t % BAR),
-      mode,
-      p,
       loop,
-      barrageId,
     };
   }
 }

@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { BARRAGE_END, CYC, FIRST_BARRAGE_AT, H, LATCH_START, W } from '../config';
+import { BARRAGE_END, CYC, H, LATCH_START, W } from '../config';
 import type { Mode } from '../types';
 
 type BitmapText = Phaser.GameObjects.BitmapText;
@@ -8,14 +8,13 @@ export interface HudState {
   started: boolean;
   hp: number;
   mode: Mode;
-  /** Track time in seconds. */
-  t: number;
-  /** True during the opening advance of a run (before the first barrage). */
-  intro: boolean;
   /** Position on the 20 s cycle bar, in seconds. */
   cyclePos: number;
   /** Position inside the current beat, 0..1 (drives the latch warning pulse). */
   beatFrac: number;
+  /** True during the telegraphed ramp before the latch, with the beats left until the legs clamp. */
+  warn: boolean;
+  beatsToLatch: number;
 }
 
 export class Hud {
@@ -23,6 +22,8 @@ export class Hud {
   private readonly edge: Phaser.GameObjects.Graphics;
   private readonly kills: BitmapText;
   private readonly modeText: BitmapText;
+  private readonly lessonText: BitmapText;
+  private lessonLabel = '';
 
   constructor(scene: Phaser.Scene, best: number) {
     const T = (x: number, y: number, s: string, tint = 0xffffff): BitmapText =>
@@ -33,6 +34,14 @@ export class Hud {
     this.kills = T(314, 6, 'KILLS 0').setOrigin(1, 0);
     this.modeText = T(160, 15, '').setOrigin(0.5, 0);
     T(314, 14, 'BEST ' + best, 0x8c7aa0).setOrigin(1, 0);
+    this.lessonText = T(6, 22, '');
+  }
+
+  /** Lesson badge under the hull bar, e.g. "INTRO DRONES" (green), "PRACTICE FULL PATROL" (yellow), "MASTERY" (red). */
+  setLesson(label: string, tint: number): void {
+    if (label === this.lessonLabel) return;
+    this.lessonLabel = label;
+    this.lessonText.setText(label).setTint(tint);
   }
 
   setKills(n: number): void {
@@ -57,14 +66,17 @@ export class Hud {
       this.modeText.setText('');
       return;
     }
-    if (s.intro) {
-      this.modeText.setText('BARRAGE IN ' + (FIRST_BARRAGE_AT - s.t).toFixed(1)).setTint(0xb8c0d8);
-    } else if (s.mode === 'latch') {
+    if (s.mode === 'latch') {
       const pulse = 0.12 + 0.18 * Math.max(0, Math.cos(s.beatFrac * Math.PI * 2));
       e.fillStyle(0xff2030, pulse).fillRect(0, 0, W, 3).fillRect(0, H - 3, W, 3).fillRect(0, 0, 3, H).fillRect(W - 3, 0, 3, H);
       this.modeText.setText('LATCHING ' + (CYC - s.cyclePos).toFixed(1)).setTint(0xff9628);
     } else if (s.mode === 'barrage') {
       this.modeText.setText('FIRE!!! ' + (BARRAGE_END - s.cyclePos).toFixed(1)).setTint(0xff3846);
+    } else if (s.warn) {
+      // Telegraphed ramp: a countdown in beats and a soft pulse on the edges, one bar before the legs clamp.
+      const pulse = 0.05 + 0.1 * Math.max(0, Math.cos(s.beatFrac * Math.PI * 2));
+      e.fillStyle(0xff9628, pulse).fillRect(0, 0, W, 2).fillRect(0, H - 2, W, 2).fillRect(0, 0, 2, H).fillRect(W - 2, 0, 2, H);
+      this.modeText.setText('LATCH IN ' + Math.max(1, Math.ceil(s.beatsToLatch))).setTint(0xff9628);
     } else this.modeText.setText('BARRAGE IN ' + (CYC - s.cyclePos).toFixed(1)).setTint(0xb8c0d8);
   }
 }

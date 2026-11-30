@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { H, W } from './config';
 import { BootScene } from './scenes/BootScene';
+import { CalibrationScene } from './scenes/CalibrationScene';
 import { MainScene } from './scenes/MainScene';
 
 // Largest integer zoom that fits the window = pixel-perfect scaling.
@@ -16,7 +17,7 @@ const game = new Phaser.Game({
   roundPixels: true,
   antialias: false,
   scale: { mode: Phaser.Scale.NONE, zoom: zoom() },
-  scene: [BootScene, MainScene],
+  scene: [BootScene, MainScene, CalibrationScene],
 });
 
 addEventListener('resize', () => game.scale.setZoom(zoom()));

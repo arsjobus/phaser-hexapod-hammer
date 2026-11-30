@@ -1,7 +1,7 @@
 /**
- * Wave scripts (Phase 4). Everything here is data: formation slots, entry points, who spawns on which beat,
- * and which wave starts on which bar of the 12-bar cycle. Nothing is measured in seconds - the WaveDirector
- * runs off the music's beat clock.
+ * Wave definitions (Phase 4). Everything here is data: formation slots, entry points and who spawns on which
+ * beat. Which wave starts on which bar of the cycle is decided per lesson in `curriculum.ts` (Phase 5). Nothing
+ * is measured in seconds - the WaveDirector runs off the music's beat clock.
  *
  * Cycle layout (12 bars): bars 0-1 BARRAGE | bars 2-9 ADVANCE | bars 10-11 LATCH.
  */
@@ -44,15 +44,39 @@ export interface ScriptEntry {
   /** Bar of the 12-bar cycle (0-11) on which the wave starts. */
   bar: number;
   wave: string;
-  /** Only from / until this cycle of the run (0 = the opening advance). */
-  minCycle?: number;
-  maxCycle?: number;
 }
 
 const g = (col: number): Slot => ({ col });
 const a = (col: number, row: Row): Slot => ({ col, row });
 
 export const WAVES: Record<string, WaveDef> = {
+  // ---- single-enemy waves: the introductions (one new thing at a time)
+  crawlerSingle: { members: [{ type: 'crawler', beat: 0, slot: g(4) }] },
+  crawlerPair: {
+    members: [
+      { type: 'crawler', beat: 0, slot: g(4) },
+      { type: 'crawler', beat: 2, slot: g(3) },
+    ],
+  },
+  droneSingle: { members: [{ type: 'drone', beat: 0, slot: a(4, 'mid') }] },
+  gunnerSingle: { members: [{ type: 'gunner', beat: 0, slot: g(5) }] },
+  swooperPair: {
+    members: [
+      { type: 'swooper', beat: 0, slot: a(5, 'high'), entry: 'above', hold: 6 },
+      { type: 'swooper', beat: 2, slot: a(3, 'high'), entry: 'above', hold: 4 },
+    ],
+  },
+  heavySolo: { members: [{ type: 'heavy', beat: 0, slot: g(5), hold: 8 }] },
+  // three crawlers that line up for the barrage (introduction: crawlers only)
+  firingLineTiny: {
+    members: [
+      { type: 'crawler', beat: 0, slot: g(4), hold: 22 },
+      { type: 'crawler', beat: 0.5, slot: g(3), hold: 22 },
+      { type: 'crawler', beat: 1, slot: g(2), hold: 22 },
+    ],
+  },
+
+  // ---- the original Phase 4 waves
   // three crawlers peel in one after another and rush the hull
   crawlerTrickle: {
     members: [
@@ -119,28 +143,8 @@ export const WAVES: Record<string, WaveDef> = {
   },
 };
 
-/** What starts on which bar of the cycle. Later cycles of the run add the harder waves. */
-export const CYCLE_SCRIPT: readonly ScriptEntry[] = [
-  { bar: 2, wave: 'crawlerTrickle' },
-  { bar: 3, wave: 'dronePair' },
-  { bar: 4, wave: 'gunnerPost', minCycle: 1 },
-  { bar: 5, wave: 'crawlerTrickle', minCycle: 1 },
-  { bar: 6, wave: 'swooperFlight', minCycle: 1 },
-  { bar: 6, wave: 'crawlerRush', minCycle: 3 },
-  { bar: 7, wave: 'dronePair', minCycle: 2 },
-  { bar: 7, wave: 'heavyGuard', minCycle: 3 },
-  { bar: 8, wave: 'firingLineSmall', maxCycle: 0 },
-  { bar: 8, wave: 'firingLine', minCycle: 1 },
-  { bar: 9, wave: 'gunnerPost', minCycle: 2 },
-  { bar: 9, wave: 'heavyGuard', minCycle: 5 },
-];
-
-/** Sanity: every wave in the script must exist, every slot must fit on screen. Throws at start-up if not. */
+/** Sanity: every slot must fit on screen. Throws at start-up if not (the lesson scripts are checked in `curriculum.ts`). */
 export function validateWaves(): void {
-  for (const s of CYCLE_SCRIPT) {
-    if (!WAVES[s.wave]) throw new Error(`CYCLE_SCRIPT references unknown wave "${s.wave}"`);
-    if (s.bar < 0 || s.bar > 11) throw new Error(`CYCLE_SCRIPT bar ${s.bar} is outside the 12-bar cycle`);
-  }
   for (const [id, w] of Object.entries(WAVES)) {
     for (const m of w.members) if (slotX(m.slot) > W - 8) throw new Error(`wave "${id}": slot col ${m.slot.col} is off screen`);
   }
