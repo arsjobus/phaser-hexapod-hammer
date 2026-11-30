@@ -6,7 +6,7 @@ import math, random, os
 from PIL import Image, ImageDraw
 
 random.seed(7)
-OUT = os.path.join(os.path.dirname(__file__), "..", "assets")
+OUT = os.path.join(os.path.dirname(__file__), "..", "public", "assets")
 os.makedirs(OUT, exist_ok=True)
 C = lambda r, g, b, a=255: (r, g, b, a)
 K, S1, S2, S3, S4 = C(14, 14, 22), C(34, 38, 52), C(66, 74, 94), C(120, 132, 158), C(176, 188, 208)
