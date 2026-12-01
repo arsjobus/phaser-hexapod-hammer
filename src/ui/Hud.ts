@@ -23,7 +23,9 @@ export class Hud {
   private readonly kills: BitmapText;
   private readonly modeText: BitmapText;
   private readonly lessonText: BitmapText;
+  private readonly levelText: BitmapText;
   private lessonLabel = '';
+  private levelLabel = '';
 
   constructor(scene: Phaser.Scene, best: number) {
     const T = (x: number, y: number, s: string, tint = 0xffffff): BitmapText =>
@@ -35,6 +37,7 @@ export class Hud {
     this.modeText = T(160, 15, '').setOrigin(0.5, 0);
     T(314, 14, 'BEST ' + best, 0x8c7aa0).setOrigin(1, 0);
     this.lessonText = T(6, 22, '');
+    this.levelText = T(314, 22, '', 0x8c7aa0).setOrigin(1, 0);
   }
 
   /** Lesson badge under the hull bar, e.g. "INTRO DRONES" (green), "PRACTICE FULL PATROL" (yellow), "MASTERY" (red). */
@@ -42,6 +45,13 @@ export class Hud {
     if (label === this.lessonLabel) return;
     this.lessonLabel = label;
     this.lessonText.setText(label).setTint(tint);
+  }
+
+  /** Level and cycle progress under BEST, e.g. "LV 3  CYCLE 2/6". */
+  setLevel(label: string): void {
+    if (label === this.levelLabel) return;
+    this.levelLabel = label;
+    this.levelText.setText(label);
   }
 
   setKills(n: number): void {

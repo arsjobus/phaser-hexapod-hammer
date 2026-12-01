@@ -67,11 +67,21 @@ Legend: `[x]` done, `[ ]` to do. Each phase should end with a playable build (`n
 - [ ] Play-test the curve: is cycle 0 (16.7 s) a calm enough first minute, are the tips readable, is mastery II too soft/hard after the new numbers (all numbers live in `ENEMIES`, `LESSONS`, `BARRAGE_REPAIR`, `INVULN_TIME`)
 - [ ] Retry from the lesson reached instead of from cycle 0 (needs a run-cycle offset in `BeatClock`; do it with the save system in Phase 8)
 
-## Phase 6 - Level framework (10 levels)
-- [ ] Level definition format: track, BPM, backgrounds, wave script, mini-boss slot, boss
-- [ ] Level flow: intro -> waves -> mini-boss -> waves -> boss -> results
-- [ ] 3 distinct tracks and backgrounds first, tempo/arrangement variants across the 10 levels
-- [ ] Difficulty arc: L1-2 tutorial, L3-5 terrain and pressure, L6-8 escalation, L9-10 finale
+### Phase 5 follow-up: music/gameplay sync (found while starting Phase 6)
+- [x] **Audio ran 3.33 s behind the game.** `seek: START_AT` was given to `sound.add()`, but Phaser's `play()` zeroes it (`resetConfig()`), so the track started at 0:00 while the clock assumed 0:03.3: the brutal raid fire was heard right after the red segment ended. Fixed with `music.play({ seek: START_AT })`; `MusicClock` now also checks the sound's real start position and follows it if the seek is ever ignored
+- [x] Latch moved to the END of orange: the world keeps slowing through the whole latch segment and the legs clamp so that the plant animation ends exactly on the drop (`PLANT_BEAT`), where the brutal sound and the raid fire start together. The clank dust and ground slam now happen on the clamp, not at the start of orange
+- [ ] Browser check of the drop: with F2 on, the beat box and the first heavy shot should land on the drop; if a device is still late/early, press C to calibrate
+
+## Phase 6 - Level framework (10 levels)  (DONE, pending play-test)
+- [x] Level definition format (`src/data/levels.ts`): track id, lessons per level, gates, damage/hp multipliers, backdrop palette; validated at start-up
+- [x] Level flow: title card with level select -> waves -> mini-boss gate -> waves -> boss gate -> finishing barrage -> results (kills, hull %, rank) -> next level unlocks
+- [x] Difficulty arc across 10 levels (L1-2 tutorial with tips and damage x0.5/0.75, L3-5 pressure, L6-8 escalation, L9-10 finale; `dmgMul` 1.0 -> 1.2, `hpMul` 1.0 -> 1.3, 100 s -> 160 s per level)
+- [x] Per-level backdrop palettes (tints on sky / far / mid / ground, pixel art untouched)
+- [x] HUD shows `LV n  CYCLE x/y`; gates show a banner and a `MINI-BOSS` / `BOSS` badge
+- [x] Gates are elite wave scripts for now (new `heavyPair` wave); the real bosses plug in during Phase 7
+- [ ] 3 distinct tracks and tempo/arrangement variants: all levels use the one track today. `config.ts` still derives its timing from the single beat map, so the second track needs those constants made per-track first
+- [ ] Terrain (L3-5 were meant to add terrain): nothing to schedule until hazards exist
+- [ ] Play-test the level lengths, the gate waves and the 1.0 -> 1.2 damage ramp (all numbers live in `LEVELS`)
 
 ## Phase 7 - Mini-bosses and bosses
 - [ ] Beat-driven attack patterns (telegraph on the bar, strike on the downbeat)

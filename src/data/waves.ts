@@ -133,6 +133,13 @@ export const WAVES: Record<string, WaveDef> = {
       { type: 'swooper', beat: 3.5, slot: a(4, 'high'), entry: 'above', hold: 22 },
     ],
   },
+  // two armored heavies, staggered (level bosses)
+  heavyPair: {
+    members: [
+      { type: 'heavy', beat: 0, slot: g(6), hold: 8 },
+      { type: 'heavy', beat: 4, slot: g(4), hold: 8 },
+    ],
+  },
   // a heavy with two escorts
   heavyGuard: {
     members: [

@@ -70,7 +70,12 @@ export class MusicClock {
     music.once('play', () => {
       const c = this.ctx;
       if (music.duration > 1) this.len = music.duration;
-      if (c) this.t0 = c.currentTime - START_AT;
+      if (!c) return;
+      // Trust where the audio really started: if the engine ignored the seek (see MainScene.begin), follow the sound.
+      const real = (music as { seek?: number }).seek;
+      const from = typeof real === 'number' && Math.abs(real - START_AT) > 0.05 ? real : START_AT;
+      if (from !== START_AT) console.warn(`music started at ${from.toFixed(3)} s, expected ${START_AT.toFixed(3)} s - following the audio`);
+      this.t0 = c.currentTime - from;
     });
   }
 

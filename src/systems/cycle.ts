@@ -1,4 +1,4 @@
-import { BEAT, BEATS_PER_BAR, CYC, CYCLES_PER_LOOP, TELEGRAPH_BEATS } from '../config';
+import { BEAT, BEATS_PER_BAR, CYC, CYCLES_PER_LOOP, LATCH_TIME, TELEGRAPH_BEATS, TELEGRAPH_SCROLL_MIN } from '../config';
 import { LATCH_SECTION, sectionAt, type Section } from '../data/beatmap';
 import type { Mode } from '../types';
 
@@ -22,13 +22,21 @@ export interface PhaseInfo {
   beatsToLatch: number;
   /** True on a beat the section marks as an accent (kick). */
   accent: boolean;
+  /** True from the moment the legs must start clamping: the plant animation ends exactly on the barrage's downbeat. */
+  planted: boolean;
+  /** Scroll speed as a fraction of the full advance speed: eases down through the warning and the latch, 0 once planting. */
+  slow: number;
 }
+
+/** Beat of the cycle at which the legs start to plant, so that the plant animation ENDS on the drop (the barrage's downbeat). */
+export const PLANT_BEAT = LATCH_SECTION.toBeat - LATCH_TIME / BEAT;
 
 /**
  * Cycle state machine: maps a position in the track (seconds) to the gameplay state, using the beat map.
  *
  *   BARRAGE (planted, raid fire) -> ADVANCE (world scrolls) -> warn ramp (last bar: world slows, countdown)
- *   -> LATCH (legs clamp) -> BARRAGE ...
+ *   -> LATCH (orange: the world keeps slowing, the clanks play, the legs clamp at the END of it, on the drop)
+ *   -> BARRAGE (red: brutal sound + raid fire start together) ...
  *
  * Every boundary is a bar line (the beat map is validated for that), so state changes can only happen on
  * bar boundaries. `loop` is how many times the track has already wrapped. The run starts at the map's
@@ -44,6 +52,11 @@ export function phaseAt(t: number, loop: number): PhaseInfo {
   const beatsToLatch = mode === 'move' ? Math.max(0, LATCH_SECTION.fromBeat - beatInCycle) : 0;
   const warn = mode === 'move' && beatsToLatch <= TELEGRAPH_BEATS;
   const beatInBar = Math.floor(beatInCycle) % BEATS_PER_BAR;
+  const planted = mode === 'barrage' || beatInCycle >= PLANT_BEAT;
+  let slow = 1;
+  if (planted) slow = 0;
+  else if (mode === 'latch') slow = TELEGRAPH_SCROLL_MIN * (1 - (beatInCycle - LATCH_SECTION.fromBeat) / (PLANT_BEAT - LATCH_SECTION.fromBeat));
+  else if (warn) slow = 1 - (1 - TELEGRAPH_SCROLL_MIN) * (1 - Math.min(1, beatsToLatch / TELEGRAPH_BEATS));
   return {
     mode,
     section,
@@ -55,5 +68,7 @@ export function phaseAt(t: number, loop: number): PhaseInfo {
     warn,
     beatsToLatch,
     accent: section.accents.includes(beatInBar),
+    planted,
+    slow: Math.max(0, slow),
   };
 }

@@ -49,3 +49,4 @@ export const MAX_USER_OFFSET = 0.25; // calibration is clamped to +-250 ms
 export const FONT_CHARS = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:!/-%+';
 
 export const BEST_KEY = 'hexapod_best';
+export const UNLOCK_KEY = 'hexapod_unlocked'; // localStorage key: how many levels the player may start (1-based count)

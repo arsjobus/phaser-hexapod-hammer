@@ -31,7 +31,9 @@ Upload the zip as "HTML", tick "This file will be played in the browser", set vi
     src/entities/             Hexapod (layered rig: legs stay on the ground, only the hull moves), Enemy (sprite) +
                               enemyBrain (state machine, no Phaser), EnemyShot (gunner bolts), Bullet
     src/data/                 enemies.ts (roster + stats), waves.ts (formation slots, waves), curriculum.ts (lessons: wave scripts,
-                              tips, damage scale), beatmap.ts + beatmaps/*.json (what the track does and when)
+                              tips, damage scale), levels.ts (10 levels built from lessons, gates, palettes),
+                              beatmap.ts + beatmaps/*.json (what the track does and when)
+    src/systems/progress.ts   unlocked levels (localStorage, never throws) + rank letters
     src/systems/waves.ts      WaveDirector: bar/beat-scheduled spawns from the wave script
     src/systems/scroll.ts     ScrollSystem: the one world scroll speed (backgrounds, ground, enemies)
     src/systems/beatClock.ts  BeatClock: beat, bar, cycle state, time to next downbeat
@@ -61,13 +63,18 @@ bar lines, patterns must fit their section). A new track is a new JSON file.
 
 **Cycle state machine.** `systems/cycle.ts` turns track time into the state: BARRAGE (planted, raid fire) ->
 ADVANCE (world scrolls) -> warning ramp (the last bar of the advance: the world slows to 55 %, the HUD counts
-`LATCH IN 4..1` in beats and the screen edge pulses) -> LATCH (legs clamp, six clanks in the music) -> BARRAGE.
-Every boundary is a bar line. The heavy gun fires on the map's pattern, once per barrage id, one frame early
+`LATCH IN 4..1` in beats and the screen edge pulses) -> LATCH (orange: the clanks play and the world keeps slowing;
+the legs clamp at the END of it, so the plant animation ends exactly on the drop) -> BARRAGE (red: the brutal sound
+and the raid fire start together). Every boundary is a bar line; `PLANT_BEAT` in `cycle.ts` is the one non-bar-line
+moment (the clamp starts `LATCH_TIME` before the drop). The heavy gun fires on the map's pattern, once per barrage id, one frame early
 (`FIRE_LEAD`) so the flash lands on the beat on screen; the light cannon fires on the 8th notes.
 
 **Run start.** A run starts on the map's `startBeat` (bar 2, 0:03.3), skipping the opening burst, so the first cycle is
 a normal cycle without its opening barrage and the first barrage is the one at 0:20. Every later pass of the loop
-barrages at 0:00 too.
+barrages at 0:00 too. The seek is passed to `music.play({ seek })`, **not** to `sound.add()`: Phaser's `play()` calls
+`resetConfig()`, which zeroes a seek given to `add()`, so the track used to start at 0:00 while the clock assumed
+0:03.3 - the audio ran 3.33 s (exactly one red segment) behind the game. `MusicClock.bind` now also reads the sound's
+real position at the `play` event and follows it (with a console warning) if the engine ever ignores the seek again.
 
 **Latency.** Press **C** on the title screen to calibrate: a click track plays from the Web Audio clock, you tap on
 each click (SPACE or mouse), and the median error becomes your audio offset (saved in localStorage, shown on the
@@ -102,6 +109,17 @@ the step and lesson, and the coach line under it shows the tips, which are keyed
 with the music. The numbers were also toned down in general: lower enemy hp, ram/bolt/slam damage and attack speed
 (`src/data/enemies.ts`), a 0.5 s invulnerability after a hit, and +10 hull every time a barrage ends
 (`BARRAGE_REPAIR`). To tune: edit `LESSONS` (script, tips, `dmgScale`) and the knobs in `config.ts`.
+
+## Levels
+`src/data/levels.ts` defines 10 levels as data. A level is a list of lessons (`parts`, one cycle = 20 s each) from the
+curriculum, a mini-boss gate and a boss gate (the boss gate is always the last cycle), a damage multiplier (`dmgMul`,
+1.0 -> 1.2), an enemy hp multiplier (`hpMul`, 1.0 -> 1.3) and a backdrop palette (tints on sky, far, mid and ground).
+Flow: title card (LEFT / RIGHT browse the unlocked levels) -> waves -> mini-boss gate -> waves -> boss gate -> the
+barrage that opens the next cycle finishes the level -> results (kills, hull %, rank S/A/B/C) -> the next level
+unlocks (`hexapod_unlocked` in localStorage). Arc: 1-2 tutorial, 3-5 pressure, 6-8 escalation, 9-10 finale. A gate
+takes over its cycle with an elite wave script and a banner; it hits no harder than the lesson it replaces. The real
+mini-boss and boss entities (Phase 7) plug into the same `Gate` records. `validateLevels()` runs at start-up and
+fails loudly on an unknown lesson/wave/track, a missing boss gate, or text the pixel font cannot draw.
 
 ## Art
 `tools/gen_assets.py` draws every sprite sheet and the 3x5 pixel font from scratch (no third-party

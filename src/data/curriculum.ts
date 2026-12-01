@@ -15,7 +15,7 @@
 import { BARS_PER_CYCLE, FONT_CHARS } from '../config';
 import { WAVES, type ScriptEntry } from './waves';
 
-export type Stage = 'intro' | 'practice' | 'mastery';
+export type Stage = 'intro' | 'practice' | 'mastery' | 'gate';
 
 export interface Tip {
   /** Bar of the cycle (0-11) on which the tip appears. */
@@ -175,6 +175,13 @@ export const LESSONS: readonly Lesson[] = [
 
 const LAST = LESSONS[LESSONS.length - 1];
 
+/** Look a lesson up by id (levels, Phase 6, are built from these lessons). */
+export function lessonById(id: string): Lesson {
+  const l = LESSONS.find((x) => x.id === id);
+  if (!l) throw new Error(`unknown lesson \"${id}\"`);
+  return l;
+}
+
 /** The lesson that is running during a cycle of the run. */
 export function lessonFor(cycle: number): Lesson {
   for (const l of LESSONS) if (cycle >= l.fromCycle && (l.toCycle === undefined || cycle <= l.toCycle)) return l;
@@ -182,7 +189,7 @@ export function lessonFor(cycle: number): Lesson {
 }
 
 /** HUD colour of a stage's badge. */
-export const STAGE_TINT: Record<Stage, number> = { intro: 0x5ad66f, practice: 0xffd25a, mastery: 0xff3846 };
+export const STAGE_TINT: Record<Stage, number> = { intro: 0x5ad66f, practice: 0xffd25a, mastery: 0xff3846, gate: 0xff9628 };
 
 /** Longest tip that fits the screen at the 4 px font (320 px wide, with a margin). */
 const MAX_TIP_CHARS = 72;
