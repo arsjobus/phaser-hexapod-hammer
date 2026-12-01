@@ -273,6 +273,84 @@ def heavy(k):
     return im
 
 
+# ---------------------------------------------------------------- bosses (Phase 7)
+# Drawn in light plate colours so the game can palette-swap them with a multiply tint (data/bosses.ts). All face
+# RIGHT (the game flips them). Big rigs: strider 64x52 (feet on row 51), hunter 60x36 (flyer), bulwark 64x36 (feet
+# on row 35). The mini rigs are the same drawings shrunk with nearest-neighbour, so they stay crisp.
+PL, PL2, PL3 = C(214, 198, 222), C(160, 142, 182), C(104, 88, 130)   # plate light / mid / dark
+
+
+def strider(k):
+    """64x52 four-legged striding walker: slab torso, big shoulder cannon, glowing back reactor (4 frames)."""
+    im, d = new(64, 52)
+    ph = k * 2 * math.pi / 4
+
+    def leg(hx, phase, col):
+        fx = hx + 5 * math.cos(phase)
+        fy = 51 - 4 * max(0, math.sin(phase))
+        kx = hx - 5 + (fx - hx) * 0.3
+        d.line([(hx, 30), (round(kx), 40)], fill=col, width=5)
+        d.line([(round(kx), 40), (round(fx), round(fy) - 3)], fill=col, width=5)
+        d.rectangle([round(fx) - 6, round(fy) - 3, round(fx) + 6, round(fy)], fill=S3, outline=K)
+        pt(d, round(kx), 40, O1)                                                # knee glow
+    leg(18, ph + math.pi, PL3); leg(42, ph, PL3)                                # far legs
+    d.polygon([(6, 14), (50, 14), (58, 21), (58, 34), (5, 34), (3, 22)], fill=PL2, outline=K)   # torso
+    d.rectangle([9, 15, 48, 19], fill=PL)                                       # top armour
+    d.line([(9, 15), (48, 15)], fill=WH)
+    d.rectangle([0, 17, 9, 30], fill=S1, outline=K)                             # back reactor housing
+    d.rectangle([2, 19, 7, 28], fill=O2); d.rectangle([3, 21, 6, 26], fill=O1); pt(d, 4, 23, Y1)
+    d.polygon([(40, 5), (54, 5), (60, 14), (38, 14)], fill=PL, outline=K)       # head
+    d.rectangle([47, 8, 59, 11], fill=K); d.rectangle([50, 9, 59, 10], fill=R1); pt(d, 58, 9, Y1)   # visor
+    d.rectangle([34, 8, 44, 18], fill=PL, outline=K)                            # shoulder pauldron
+    for x in (36, 40): pt(d, x, 10, O1)
+    d.rectangle([48, 22, 63, 27], fill=S3, outline=K)                           # shoulder cannon
+    d.rectangle([58, 23, 63, 26], fill=S1); pt(d, 63, 24, R1); pt(d, 63, 25, R1)
+    for x in (12, 18, 24): d.line([(x, 25), (x, 31)], fill=O2); pt(d, x, 25, O1)   # belly vents
+    d.line([(14, 5), (17, 14)], fill=S3); d.line([(22, 3), (24, 14)], fill=S3)  # roof spikes
+    leg(26, ph + math.pi, PL2); leg(50, ph, PL2)                                # near legs
+    return im
+
+
+def hunter(k):
+    """60x36 flyer: manta hull, flapping wings, belly cannon, red visor (3 frames)."""
+    im, d = new(60, 36)
+    wy = [0, 5, 11][k]
+    d.polygon([(26, 14), (8, wy + 2), (36, 14)], fill=PL3, outline=K)           # far wing
+    d.polygon([(4, 19), (18, 10), (46, 10), (58, 20), (46, 29), (16, 29)], fill=PL2, outline=K)   # hull
+    d.polygon([(18, 10), (46, 10), (52, 16), (12, 16)], fill=PL)                # top plating
+    d.line([(18, 10), (46, 10)], fill=WH)
+    d.rectangle([40, 14, 54, 19], fill=K); d.rectangle([44, 15, 54, 18], fill=R1); pt(d, 52, 15, Y1)   # visor
+    d.rectangle([40, 24, 59, 28], fill=S3, outline=K); d.rectangle([55, 25, 59, 27], fill=S1); pt(d, 59, 26, R1)   # belly cannon
+    d.rectangle([0, 17, 6, 25], fill=S1, outline=K); d.rectangle([0, 19, 3, 23], fill=O1); pt(d, 1, 21, Y1)    # thruster
+    for x in (14, 20, 26): d.line([(x, 22), (x, 26)], fill=O2); pt(d, x, 22, O1)
+    d.polygon([(30, 20), (14, 34 - wy), (40, 21)], fill=PL2, outline=K)         # near wing
+    return im
+
+
+def bulwark(k):
+    """64x36 armoured tread tank: skirted hull, turret dome, long cannon (3 frames of rolling treads)."""
+    im, d = new(64, 36)
+    d.rounded_rectangle([2, 25, 61, 35], radius=5, fill=S1, outline=K)          # tread base
+    for i in range(9):
+        x = 6 + i * 6.5 - (k * 2.2)
+        if 4 <= x <= 59:
+            d.ellipse([x - 2, 28, x + 2, 32], fill=S3, outline=K)
+    d.polygon([(5, 12), (52, 12), (60, 18), (60, 27), (3, 27), (2, 18)], fill=PL2, outline=K)   # hull
+    d.rectangle([8, 13, 50, 16], fill=PL); d.line([(8, 13), (50, 13)], fill=WH)
+    d.rectangle([5, 20, 58, 23], fill=PL3)                                      # side skirt
+    for x in (10, 20, 30, 40, 50): pt(d, x, 21, O1)                             # rivets
+    d.pieslice([20, 0, 46, 26], 180, 360, fill=PL, outline=K)                   # turret dome
+    d.rectangle([29, 5, 36, 8], fill=K); d.rectangle([30, 6, 36, 7], fill=R1)   # sensor slit
+    d.rectangle([40, 20 - 14, 63, 20 - 9], fill=S3, outline=K)                  # cannon (tip at x 63, y 8)
+    d.rectangle([58, 7, 63, 10], fill=S1); pt(d, 63, 8, R1); pt(d, 63, 9, R1)
+    d.rectangle([0, 14, 5, 22], fill=S1, outline=K); pt(d, 2, 17, O1); pt(d, 2, 19, O2)   # exhaust
+    return im
+
+
+def shrink(frames, w, h):
+    return [f.resize((w, h), Image.NEAREST) for f in frames]
+
+
 def bolt():
     im, d = new(6, 6)
     d.ellipse([0, 0, 5, 5], fill=R1)
@@ -432,6 +510,12 @@ if __name__ == "__main__":
     sheet([swooper(k) for k in range(3)], "swooper.png")
     sheet([gunner(k) for k in range(4)], "gunner.png")
     sheet([heavy(k) for k in range(4)], "heavy.png")
+    big = {"strider": [strider(k) for k in range(4)], "hunter": [hunter(k) for k in range(3)], "bulwark": [bulwark(k) for k in range(3)]}
+    for name, fr in big.items():
+        sheet(fr, f"boss_{name}.png")
+    sheet(shrink(big["strider"], 40, 33), "mini_strider.png")
+    sheet(shrink(big["hunter"], 38, 23), "mini_hunter.png")
+    sheet(shrink(big["bulwark"], 40, 23), "mini_bulwark.png")
     bolt()
     sheet([explosion(k) for k in range(6)], "explosion.png")
     bullets(); ground(); sky()

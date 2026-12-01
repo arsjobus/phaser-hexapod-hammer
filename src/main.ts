@@ -3,10 +3,9 @@ import { H, W } from './config';
 import { BootScene } from './scenes/BootScene';
 import { CalibrationScene } from './scenes/CalibrationScene';
 import { MainScene } from './scenes/MainScene';
+import { applyDisplay, zoomFor } from './systems/display';
 
-// Largest integer zoom that fits the window = pixel-perfect scaling.
-const zoom = (): number => Math.max(1, Math.floor(Math.min(innerWidth / W, innerHeight / H)));
-
+// Pixel-perfect ON: the largest integer zoom that fits the window. OFF: fit the window exactly (see systems/display.ts).
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
@@ -16,8 +15,10 @@ const game = new Phaser.Game({
   pixelArt: true,
   roundPixels: true,
   antialias: false,
-  scale: { mode: Phaser.Scale.NONE, zoom: zoom() },
+  input: { gamepad: true },
+  scale: { mode: Phaser.Scale.NONE, zoom: zoomFor() },
   scene: [BootScene, MainScene, CalibrationScene],
 });
 
-addEventListener('resize', () => game.scale.setZoom(zoom()));
+game.events.once(Phaser.Core.Events.READY, () => applyDisplay(game));
+addEventListener('resize', () => applyDisplay(game));

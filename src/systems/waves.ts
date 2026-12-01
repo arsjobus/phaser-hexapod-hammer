@@ -11,6 +11,8 @@ export interface SpawnOrder {
   hold?: number;
   /** Index of the member inside its wave (staggers shooters so they do not all fire on the same beat). */
   index: number;
+  /** Multiplier on the entering speed (the barrage feed sends fast fodder). */
+  speedMul?: number;
 }
 
 interface Due {
@@ -52,6 +54,15 @@ export class WaveDirector {
       return false;
     });
     return due;
+  }
+
+  /** Queue a wave to start right now (bosses summon with this); members keep their own beat offsets. */
+  inject(waveId: string, runBeat: number): void {
+    const wave = this.waves[waveId];
+    if (!wave) return;
+    wave.members.forEach((m, index) => {
+      this.queue.push({ beat: runBeat + m.beat, order: { type: m.type, slot: m.slot, entry: m.entry ?? 'right', hold: m.hold, index } });
+    });
   }
 
   private schedule(runBar: number): void {

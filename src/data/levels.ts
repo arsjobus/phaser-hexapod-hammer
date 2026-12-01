@@ -11,12 +11,12 @@
  *   6-8   escalation mastery mixes, longer levels, tougher gates
  *   9-10  finale     the long walk and the last stand
  *
- * Gates are placeholders until Phase 7: for now a gate is an elite wave script (and a banner) on its cycle. The
- * mini-boss/boss entities will plug into the same `Gate` records. `track` names the beat map the level plays on;
+ * A gate is a mini-boss or boss (`boss`, see `bosses.ts`) plus an escort wave script on its cycle. `track` names the beat map the level plays on;
  * there is one track today, so a second track only needs its own beat map and audio file.
  */
 import { BARS_PER_CYCLE, FONT_CHARS } from '../config';
 import { BEATMAP } from './beatmap';
+import { bossDef } from './bosses';
 import { lessonById, type Lesson } from './curriculum';
 import { WAVES, type ScriptEntry } from './waves';
 
@@ -27,6 +27,10 @@ export interface Gate {
   cycle: number;
   kind: GateKind;
   title: string;
+  /** Mini-boss / boss definition id from `bosses.ts`; the script is the escort that comes with it. */
+  boss: string;
+  /** Palette swap of the boss (omit for the definition's own tint). */
+  tint?: number;
   script: readonly ScriptEntry[];
 }
 
@@ -64,8 +68,8 @@ export interface LevelDef {
 const at = (bar: number, wave: string): ScriptEntry => ({ bar, wave });
 const P = (lesson: string, cycles = 1): LevelPart => ({ lesson, cycles });
 const pal = (sky: number, far: number, mid: number, ground: number): Palette => ({ sky, far, mid, ground });
-const mini = (cycle: number, title: string, script: readonly ScriptEntry[]): Gate => ({ cycle, kind: 'miniboss', title, script });
-const boss = (cycle: number, title: string, script: readonly ScriptEntry[]): Gate => ({ cycle, kind: 'boss', title, script });
+const mini = (cycle: number, title: string, script: readonly ScriptEntry[], boss: string, tint?: number): Gate => ({ cycle, kind: 'miniboss', title, script, boss, tint });
+const boss = (cycle: number, title: string, script: readonly ScriptEntry[], id: string): Gate => ({ cycle, kind: 'boss', title, script, boss: id });
 
 // Gate scripts by tier. Waves start on bars 2-9 of the cycle; the firing line (bar 8) is what the next barrage mows down.
 const MINI_1 = [at(2, 'crawlerRush'), at(5, 'dronePair'), at(8, 'firingLineSmall')];
@@ -82,70 +86,70 @@ export const LEVELS: readonly LevelDef[] = [
     id: 'first-steps', name: 'FIRST STEPS', blurb: 'LEARN TO AIM AND HOLD ON FOR THE BARRAGE',
     track: TRACK, palette: pal(0xffffff, 0xffffff, 0xffffff, 0xffffff),
     parts: [P('crawlers-intro'), P('drones-intro'), P('crawlers-drones-practice', 3)],
-    gates: [mini(3, 'CRAWLER PACK', MINI_1), boss(4, 'IRON STRIDER', BOSS_1)],
+    gates: [mini(3, 'CRAWLER PACK', MINI_1, 'packLeader'), boss(4, 'IRON STRIDER', BOSS_1, 'ironStrider')],
     dmgMul: 1, hpMul: 1,
   },
   {
     id: 'new-threats', name: 'NEW THREATS', blurb: 'GUNNERS SHOOT BACK AND SWOOPERS DIVE',
     track: TRACK, palette: pal(0xffe2d2, 0xffe0d0, 0xffe8d8, 0xffffff),
     parts: [P('gunners-intro'), P('swoopers-intro'), P('mixed-practice', 3)],
-    gates: [mini(3, 'GUNNER NEST', MINI_2), boss(4, 'SKY HUNTER', BOSS_2)],
+    gates: [mini(3, 'GUNNER NEST', MINI_2, 'nestWarden'), boss(4, 'SKY HUNTER', BOSS_2, 'skyHunter')],
     dmgMul: 1, hpMul: 1,
   },
   {
     id: 'iron-quarry', name: 'IRON QUARRY', blurb: 'HEAVY ARMOR ROLLS IN. KEEP FIRING.',
     track: TRACK, palette: pal(0xffc8a0, 0xffc8a0, 0xffd8b0, 0xffd8c0),
     parts: [P('heavy-intro'), P('mixed-practice', 2), P('all-practice', 3)],
-    gates: [mini(3, 'QUARRY CRUSHER', MINI_2), boss(5, 'BIG MULE', BOSS_2)],
+    gates: [mini(3, 'QUARRY CRUSHER', MINI_2, 'crusher'), boss(5, 'BIG MULE', BOSS_2, 'bigMule')],
     dmgMul: 1, hpMul: 1,
   },
   {
     id: 'acid-flats', name: 'ACID FLATS', blurb: 'EVERY ENEMY TYPE AT ONCE',
     track: TRACK, palette: pal(0xc8ffc0, 0xb8f0b0, 0xd0ffc8, 0xd8ffd0),
     parts: [P('all-practice', 3), P('mastery-1', 3)],
-    gates: [mini(3, 'ACID SPITTER', MINI_2), boss(5, 'TOXIC WALKER', BOSS_2)],
+    gates: [mini(3, 'ACID SPITTER', MINI_2, 'spitter'), boss(5, 'TOXIC WALKER', BOSS_2, 'toxicWalker')],
     dmgMul: 1.05, hpMul: 1,
   },
   {
     id: 'relay-spine', name: 'RELAY SPINE', blurb: 'THE FIRST FULL MASTERY MIXES',
     track: TRACK, palette: pal(0xb8d0ff, 0xa8c0ff, 0xc0d8ff, 0xd0e0ff),
     parts: [P('all-practice', 2), P('mastery-1', 4)],
-    gates: [mini(3, 'RELAY GUARD', MINI_3), boss(5, 'SPINE BREAKER', BOSS_2)],
+    gates: [mini(3, 'RELAY GUARD', MINI_3, 'relayGuard'), boss(5, 'SPINE BREAKER', BOSS_2, 'spineBreaker')],
     dmgMul: 1.05, hpMul: 1.1,
   },
   {
     id: 'black-forge', name: 'BLACK FORGE', blurb: 'LONGER PATROLS AND TOUGHER GATES',
     track: TRACK, palette: pal(0xff9080, 0xff8070, 0xffa090, 0xffc0b0),
     parts: [P('mastery-1', 5), P('mastery-2', 2)],
-    gates: [mini(3, 'FORGE TITAN', MINI_3), boss(6, 'SLAG KING', BOSS_3)],
+    gates: [mini(3, 'FORGE TITAN', MINI_3, 'stormCaller', 0xffa090), boss(6, 'SLAG KING', BOSS_3, 'slagKing')],
     dmgMul: 1.1, hpMul: 1.1,
   },
   {
     id: 'glass-canyon', name: 'GLASS CANYON', blurb: 'NO CHEAP SHOTS LEFT',
     track: TRACK, palette: pal(0xe0b8ff, 0xd0a8ff, 0xe0c0ff, 0xe8d0ff),
     parts: [P('mastery-1', 3), P('mastery-2', 4)],
-    gates: [mini(3, 'SHARD LORD', MINI_3), boss(6, 'PRISM WALKER', BOSS_3)],
+    gates: [mini(3, 'SHARD LORD', MINI_3, 'crusher', 0xe0b8ff), boss(6, 'PRISM WALKER', BOSS_3, 'prismWalker')],
     dmgMul: 1.1, hpMul: 1.15,
   },
   {
     id: 'storm-line', name: 'STORM LINE', blurb: 'THE BARRAGE IS YOUR ONLY BREATHER',
     track: TRACK, palette: pal(0xa0e8e0, 0x90d8d0, 0xb0f0e8, 0xc0f0ea),
     parts: [P('mastery-2', 7)],
-    gates: [mini(3, 'STORM CALLER', MINI_3), boss(6, 'THUNDER MULE', BOSS_3)],
+    gates: [mini(3, 'STORM CALLER', MINI_3, 'spitter', 0xa0e8e0), boss(6, 'THUNDER MULE', BOSS_3, 'thunderMule')],
     dmgMul: 1.15, hpMul: 1.2,
   },
   {
     id: 'long-walk', name: 'THE LONG WALK', blurb: 'EIGHT CYCLES. NO MISTAKES.',
     track: TRACK, palette: pal(0xc8c8c8, 0xb8b8b8, 0xd0d0d0, 0xd8d8d8),
     parts: [P('mastery-2', 8)],
-    gates: [mini(3, 'ASH WARDEN', MINI_3), boss(7, 'CINDER GIANT', BOSS_3)],
+    gates: [mini(3, 'ASH WARDEN', MINI_3, 'relayGuard', 0xd8d8d8), boss(7, 'CINDER GIANT', BOSS_3, 'cinderGiant')],
     dmgMul: 1.15, hpMul: 1.25,
   },
   {
     id: 'hammerfall', name: 'HAMMERFALL', blurb: 'THE LAST STAND',
     track: TRACK, palette: pal(0xff7080, 0xff6070, 0xff8090, 0xffa0a8),
     parts: [P('mastery-2', 8)],
-    gates: [mini(3, 'DOOM WALKER', MINI_3), boss(7, 'THE HAMMER', BOSS_3)],
+    gates: [mini(3, 'DOOM WALKER', MINI_3, 'stormCaller', 0xff7080), boss(7, 'THE HAMMER', BOSS_3, 'theHammer')],
     dmgMul: 1.2, hpMul: 1.3,
   },
 ];
@@ -176,7 +180,7 @@ export function buildLevel(index: number): Level {
   for (const g of def.gates) {
     const label = g.kind === 'boss' ? 'BOSS' : 'MINI-BOSS';
     // A gate hits no harder than the lesson it replaces, so the difficulty curve stays smooth.
-    per[g.cycle] = { id: `${def.id}-${g.kind}`, stage: 'gate', title: `${label} ${g.title}`, fromCycle: g.cycle, toCycle: g.cycle, dmgScale: per[g.cycle].dmgScale, script: g.script, tips: [{ bar: 2, bars: 3, text: `${label}: ${g.title}` }] };
+    per[g.cycle] = { id: `${def.id}-${g.kind}`, stage: 'gate', title: `${label} ${g.title}`, fromCycle: g.cycle, toCycle: g.cycle, dmgScale: per[g.cycle].dmgScale, script: g.script, tips: [{ bar: 2, bars: 3, text: `${label}: ${g.title}` }, ...(LEVELS.indexOf(def) < 2 ? [{ bar: 5, bars: 3, text: 'ARMORED! LATCH AND BARRAGE OPEN IT UP' }] : [])] };
   }
   return {
     def,
@@ -215,6 +219,7 @@ export function validateLevels(): void {
     for (const g of def.gates) {
       if (used.has(g.cycle)) throw new Error(`level "${def.id}": two gates on cycle ${g.cycle}`);
       used.add(g.cycle);
+      bossDef(g.boss);
       text(`level "${def.id}" gate title`, `MINI-BOSS: ${g.title}`, 40);
       for (const s of g.script) {
         if (!WAVES[s.wave]) throw new Error(`level "${def.id}" gate "${g.title}" references unknown wave "${s.wave}"`);

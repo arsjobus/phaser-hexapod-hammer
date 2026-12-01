@@ -16,6 +16,8 @@ export class ScrollSystem {
   speed = 0;
   /** Total world distance scrolled in px. */
   distance = 0;
+  /** Pixel-perfect mode: tile offsets are whole pixels. */
+  snap = true;
   private readonly layers: Layer[] = [];
 
   /** Register a tiling layer; `factor` is its parallax multiplier (1 = ground speed). */
@@ -29,7 +31,7 @@ export class ScrollSystem {
     const target = planted ? 0 : SCROLL_SPEED * scale;
     this.speed += (target - this.speed) * Math.min(1, dt * (planted ? 14 : 8));
     this.distance += this.speed * dt;
-    // Integer tile offsets keep the pixel art crisp.
-    for (const l of this.layers) l.tile.tilePositionX = Math.round(this.distance * l.factor);
+    // Integer tile offsets keep the pixel art crisp (pixel-perfect mode); off, the layers slide in sub-pixels.
+    for (const l of this.layers) l.tile.tilePositionX = this.snap ? Math.round(this.distance * l.factor) : this.distance * l.factor;
   }
 }

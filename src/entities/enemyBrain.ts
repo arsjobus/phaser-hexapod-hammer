@@ -16,6 +16,8 @@ export interface BrainCtx {
   hexX: number;
   hullY: number;
   groundY: number;
+  /** Pixel-perfect mode: sprites are drawn on whole pixels. */
+  snap: boolean;
 }
 
 export interface BrainEvents {
@@ -61,6 +63,8 @@ export class EnemyBrain {
     private readonly holdBeats: number,
     /** 0..3 - which beat of the bar a shooter prefers. */
     private readonly phase: number,
+    /** Multiplier on the speed while entering. */
+    private readonly speedMul = 1,
   ) {
     this.x = startX;
     this.y = startY;
@@ -76,9 +80,9 @@ export class EnemyBrain {
     const ev: BrainEvents = { fire: false, slam: false, crashed: false };
 
     if (this.state === 'enter') {
-      this.sv = c.scroll + d.speed;
+      this.sv = c.scroll + d.speed * this.speedMul;
       this.x -= this.sv * c.dt;
-      if (!d.ground) this.y += (this.slotY - this.y) * Math.min(1, c.dt * 3); // flyers glide to their row
+      if (!d.ground) this.y += (this.slotY - this.y) * Math.min(1, c.dt * 3 * this.speedMul); // flyers glide to their row
       if (this.x <= this.slotX + 3) this.arrive(c);
     } else if (this.state === 'hold') {
       // Backpedal: hold the screen position even though the ground slides left under the feet.

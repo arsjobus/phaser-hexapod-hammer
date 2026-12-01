@@ -1,8 +1,9 @@
 # HEXAPOD HAMMER
 
-Phaser 3.90 + TypeScript side-scroller, 320x180 internal resolution, integer zoom (pixel perfect).
+Phaser 3.90 + TypeScript side-scroller, 320x180 internal resolution, integer zoom (pixel perfect, switchable with P).
 The world auto-scrolls and the hexapod stays anchored on the left.
-Controls: mouse aim, A/D small nudge, SPACE start, M mute, R restart, C audio calibration (title screen), F2 debug overlay.
+Controls: mouse or UP/DOWN aim, A/D small nudge, SPACE start, M mute, R restart, P pixel-perfect on/off, C audio calibration (title screen), F2 debug overlay.
+Gamepad: left stick or d-pad move + aim, right stick aims, A/Start confirm, Back restart, X mute, Y pixel-perfect, LB/RB level select.
 The hexapod is a three-layer walker rig (far legs / hull / near legs) with a 3-barrel back turret.
 
 ## Develop
@@ -29,8 +30,8 @@ Upload the zip as "HTML", tick "This file will be played in the browser", set vi
     src/types.ts              shared interfaces
     src/scenes/               BootScene (loading, anims, font), MainScene (gameplay orchestration), CalibrationScene (audio offset)
     src/entities/             Hexapod (layered rig: legs stay on the ground, only the hull moves), Enemy (sprite) +
-                              enemyBrain (state machine, no Phaser), EnemyShot (gunner bolts), Bullet
-    src/data/                 enemies.ts (roster + stats), waves.ts (formation slots, waves), curriculum.ts (lessons: wave scripts,
+                              enemyBrain (state machine, no Phaser), EnemyShot (gunner bolts), Bullet, Boss (sprite) + bossBrain (beat-timed attacks, no Phaser)
+    src/data/                 bosses.ts (rigs, 6 mini-bosses, 10 bosses, attack scripts), enemies.ts (roster + stats), waves.ts (formation slots, waves), curriculum.ts (lessons: wave scripts,
                               tips, damage scale), levels.ts (10 levels built from lessons, gates, palettes),
                               beatmap.ts + beatmaps/*.json (what the track does and when)
     src/systems/progress.ts   unlocked levels (localStorage, never throws) + rank letters
@@ -42,7 +43,10 @@ Upload the zip as "HTML", tick "This file will be played in the browser", set vi
     src/systems/calibration.ts stored audio offset + tap-error maths
     src/systems/beatFx.ts     beat-reactive ground glow / skyline wash
     src/systems/particles.ts  dust, sparks, shell casings
-    src/ui/Hud.ts             hull bar, cycle bar, kill/best counters, lesson badge, latch warning
+    src/systems/feed.ts       FeedDirector: keeps targets on the field (advance fillers, latch top-up, barrage feed)
+    src/systems/shieldFx.ts   shield dome rim + honeycomb ripples, shatter, recharge sweep
+    src/systems/display.ts    pixel-perfect on/off (zoom, canvas filtering)    src/systems/gamepad.ts  controller mapping
+    src/ui/Hud.ts             shield + hull bars, boss bar, cycle bar, kill/best counters, lesson badge, latch warning
     src/ui/Coach.ts           one-line tips and toasts       src/ui/DebugOverlay.ts  F2 clock/latency overlay
     public/assets/            sprite sheets, backgrounds, font, audio (copied to dist/assets/)
     tools/gen_assets.py       draws every sprite sheet and the 3x5 pixel font
@@ -117,9 +121,27 @@ curriculum, a mini-boss gate and a boss gate (the boss gate is always the last c
 Flow: title card (LEFT / RIGHT browse the unlocked levels) -> waves -> mini-boss gate -> waves -> boss gate -> the
 barrage that opens the next cycle finishes the level -> results (kills, hull %, rank S/A/B/C) -> the next level
 unlocks (`hexapod_unlocked` in localStorage). Arc: 1-2 tutorial, 3-5 pressure, 6-8 escalation, 9-10 finale. A gate
-takes over its cycle with an elite wave script and a banner; it hits no harder than the lesson it replaces. The real
-mini-boss and boss entities (Phase 7) plug into the same `Gate` records. `validateLevels()` runs at start-up and
+takes over its cycle with an elite wave script and a banner; it hits no harder than the lesson it replaces. Each `Gate` names its
+mini-boss / boss (`boss`, optional palette `tint`). `validateLevels()` runs at start-up and
 fails loudly on an unknown lesson/wave/track, a missing boss gate, or text the pixel font cannot draw.
+
+## Shield, aim and display (Phase 7)
+The hexapod has 50 shield in front of 100 hull. Every hit goes to the shield first; what overflows reaches the hull.
+After 2.5 s without a hit (4 s after the shield broke) it recharges at 20 per second. While it is up, bolts and rammers
+burst on a dome around the hexapod and the dome ripples where they touch (`systems/shieldFx.ts`); with the shield down
+the smaller hull box is the target. The hull is only repaired by the +10 at the end of a barrage.
+The turret has one angle: the mouse points it, UP/DOWN (or d-pad / left stick) turn it at `AIM_RATE`, the right stick
+sets it; the last device used wins. P (gamepad Y) toggles pixel-perfect: ON is integer zoom, crisp canvas and
+whole-pixel drawing, OFF fits the window with smooth filtering and sub-pixel motion (remembered in localStorage).
+
+## Bosses (Phase 7)
+`src/data/bosses.ts`: 3 big and 3 small rigs, 6 mini-bosses (shared across levels with their own title and palette swap
+in `levels.ts`) and 10 bosses. A boss runs an attack script keyed to bars and beats of the 12-bar cycle: each attack
+blinks for the beat before and strikes on its beat (`aimed` burst, `fan`, `summon`, `lunge`); below half health it
+switches to its `enraged` script. Its plating is ARMORED while the hexapod walks and EXPOSED during the latch and the
+barrage (full damage): survive the advance, latch, and let the guns open it up. A mini-boss retreats when the next
+barrage ends; the level boss stays until it is dead and the next barrage finishes the level. `systems/feed.ts` keeps
+fodder coming (empty advance, latch top-up, through the barrage) so the player never sits with nothing to shoot.
 
 ## Art
 `tools/gen_assets.py` draws every sprite sheet and the 3x5 pixel font from scratch (no third-party

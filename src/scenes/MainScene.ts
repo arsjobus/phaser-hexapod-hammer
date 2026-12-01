@@ -1,4 +1,4 @@
-/* HEXAPOD HAMMER - Main scene (Phase 6: levels; Phase 5: beat-map sync + curriculum; Phase 4: beat-scheduled enemy waves; Phase 3: layered walker)
+/* HEXAPOD HAMMER - Main scene (Phase 7: shield, bosses, barrage feed, aim keys + gamepad; Phase 6: levels; Phase 5: beat-map sync + curriculum; Phase 4: beat-scheduled enemy waves; Phase 3: layered walker)
    The run opens at the beat map's startBeat (bar 2, 0:03.3) and advances until the first barrage at 0:20, then follows the
    144 BPM cycle from src/data/beatmaps (every pass of the 80 s loop barrages again at 0:00):
      0.00 - 3.33  BARRAGE  planted (scroll stops), raid fire from the beat map's pattern (16ths + minigun roll on the last beat)
@@ -7,22 +7,29 @@
    What is fired and which enemies come is decided by the lesson of the current cycle of the current level
    (src/data/levels.ts builds each level from the lessons in src/data/curriculum.ts).                                     */
 import Phaser from 'phaser';
-import { BARRAGE_REPAIR, BEAT, BEST_KEY, FIRE_LEAD, GY, H, MAX_ENEMIES, START_AT, W } from '../config';
+import { BARRAGE_REPAIR, BEAT, BEST_KEY, CYCLE_BEATS, FIRE_LEAD, GY, H, MAX_ENEMIES, START_AT, W } from '../config';
 import { patternOf } from '../data/beatmap';
 import { STAGE_TINT, validateCurriculum, type Lesson } from '../data/curriculum';
-import { LEVELS, buildLevel, validateLevels, type Level } from '../data/levels';
+import { bossDef, validateBosses } from '../data/bosses';
+import { LEVELS, buildLevel, validateLevels, type Gate, type Level } from '../data/levels';
 import { WAVES, validateWaves } from '../data/waves';
+import { Boss } from '../entities/Boss';
+import type { BossShot } from '../entities/bossBrain';
 import { Bullet } from '../entities/Bullet';
 import { Enemy } from '../entities/Enemy';
 import type { BrainCtx } from '../entities/enemyBrain';
 import { EnemyShot } from '../entities/EnemyShot';
-import { HULL_CY, HULL_HALF_H, HULL_HALF_W, Hexapod } from '../entities/Hexapod';
+import { HULL_CY, Hexapod, type Contact } from '../entities/Hexapod';
 import { BeatClock } from '../systems/beatClock';
 import { BeatFx } from '../systems/beatFx';
 import { currentOffset } from '../systems/calibration';
+import { isPixelPerfect, togglePixelPerfect } from '../systems/display';
+import { FEED_STOCK, FeedDirector, type FodderType } from '../systems/feed';
+import { PadInput } from '../systems/gamepad';
 import { Particles } from '../systems/particles';
 import { rankFor, unlockLevels, unlockedLevels } from '../systems/progress';
 import { ScrollSystem } from '../systems/scroll';
+import { ShieldFx } from '../systems/shieldFx';
 import { WaveDirector, type SpawnOrder } from '../systems/waves';
 import type { Keys, Mode } from '../types';
 import { Coach } from '../ui/Coach';
@@ -41,6 +48,21 @@ export class MainScene extends Phaser.Scene {
   private coach!: Coach;
   private debug!: DebugOverlay;
   private beatFx!: BeatFx;
+  private shieldFx!: ShieldFx;
+  private pad!: PadInput;
+  private feed = new FeedDirector();
+  private fodder: readonly FodderType[] = ['crawler'];
+  private fodderLesson = '';
+  private boss?: Boss;
+  private bossCycle = 0;
+  private bossBoomT = 0;
+  private bossDyingT = 0;
+  private spawnedGates = new Set<number>();
+  private finishing = false;
+  private sawBarrage = false;
+  private leaving = false;
+  private aimSource: 'pointer' | 'manual' = 'pointer';
+  private ppLabel?: BitmapText;
   private levelIdx = 0;
   private level: Level = buildLevel(0);
   private unlocked = 1;
@@ -79,7 +101,7 @@ export class MainScene extends Phaser.Scene {
   create(): void {
     this.sound.stopAll();
     this.cam = this.cameras.main;
-    this.cam.setRoundPixels(true);
+    this.cam.setRoundPixels(isPixelPerfect());
 
     // Background layers never move on their own: ScrollSystem drives them (and the enemies).
     this.unlocked = unlockedLevels();
@@ -104,10 +126,23 @@ export class MainScene extends Phaser.Scene {
     this.enemies = [];
     this.shots = [];
     this.director.reset();
+    this.feed.reset();
     validateWaves();
     validateCurriculum();
+    validateBosses();
     validateLevels();
     this.beatFx = new BeatFx(this);
+    this.shieldFx = new ShieldFx(this, this.particles);
+    this.pad = new PadInput(this);
+    this.boss = undefined;
+    this.bossBoomT = 0;
+    this.bossDyingT = 0;
+    this.spawnedGates = new Set<number>();
+    this.finishing = false;
+    this.sawBarrage = false;
+    this.leaving = false;
+    this.aimSource = 'pointer';
+    this.fodderLesson = '';
     this.shake = 0;
     this.score = 0;
     this.lastEighth = -1;
@@ -129,15 +164,17 @@ export class MainScene extends Phaser.Scene {
 
     const kb = this.input.keyboard;
     if (!kb) throw new Error('Keyboard input is unavailable');
-    this.keys = kb.addKeys('A,D,LEFT,RIGHT,SPACE,R,M,C,F2') as Keys;
+    this.keys = kb.addKeys('A,D,LEFT,RIGHT,UP,DOWN,SPACE,R,M,C,P,F2') as Keys;
     this.input.on('pointermove', () => {
       this.moved = true;
+      this.aimSource = 'pointer'; // the last aim device used wins: moving the mouse hands the turret back to it
     });
     this.input.on('pointerdown', () => this.confirm());
     kb.on('keydown-SPACE', () => this.confirm());
     kb.on('keydown-R', () => {
-      if (this.started) this.scene.restart({ level: this.levelIdx });
+      if (this.started) this.go(this.levelIdx);
     });
+    kb.on('keydown-P', () => this.togglePixelPerfect());
     kb.on('keydown-LEFT', () => this.pick(-1));
     kb.on('keydown-RIGHT', () => this.pick(1));
     kb.on('keydown-M', () => {
@@ -155,22 +192,44 @@ export class MainScene extends Phaser.Scene {
     const def = this.level.def;
     this.ov = [
       this.label(160, 36, 'HEXAPOD HAMMER', 3, 0xff9628),
-      this.label(160, 55, 'PHASE 6 PROTOTYPE', 1, 0x8c7aa0),
+      this.label(160, 55, 'PHASE 7 PROTOTYPE', 1, 0x8c7aa0),
       this.label(160, 67, `${this.levelIdx + 1}/${LEVELS.length} ${def.name}`, 2, 0xffd25a),
       this.label(160, 82, def.blurb, 1, 0xb8c0d8),
       this.label(160, 92, this.unlocked > 1 ? 'LEFT RIGHT CHOOSE LEVEL' : 'CLEAR A LEVEL TO UNLOCK THE NEXT', 1, 0x8c7aa0),
-      this.label(160, 106, 'CLICK OR PRESS SPACE TO START', 1),
-      this.label(160, 118, 'A D NUDGE   MOUSE AIM', 1, 0xb8c0d8),
-      this.label(160, 127, 'M MUTE   R RESTART   F2 DEBUG', 1, 0xb8c0d8),
-      this.label(160, 136, 'C CALIBRATE AUDIO' + this.offsetNote(), 1, 0xb8c0d8),
-      this.label(160, 152, 'SURVIVE UNTIL THE BARRAGE. THEN MOW THEM DOWN.', 1, 0xff3846),
+      this.label(160, 104, 'CLICK, SPACE OR PAD A TO START', 1),
+      this.label(160, 113, 'A D NUDGE   UP DOWN OR MOUSE AIM', 1, 0xb8c0d8),
+      this.label(160, 121, 'PAD: LEFT STICK MOVE  RIGHT STICK AIM', 1, 0xb8c0d8),
+      this.label(160, 129, 'M MUTE   R RESTART   F2 DEBUG', 1, 0xb8c0d8),
+      this.label(160, 137, 'C CALIBRATE AUDIO' + this.offsetNote(), 1, 0xb8c0d8),
+      (this.ppLabel = this.label(160, 145, '', 1, 0xb8c0d8)),
+      this.label(160, 156, 'SURVIVE UNTIL THE BARRAGE. THEN MOW THEM DOWN.', 1, 0xff3846),
     ];
+    this.refreshPixelLabel();
+  }
+
+  /** Restart the scene on a level (guarded, so the rest of the frame does not run on a dead scene). */
+  private go(level: number): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    this.scene.restart({ level });
+  }
+
+  private refreshPixelLabel(): void {
+    this.ppLabel?.setText('P PIXEL PERFECT ' + (isPixelPerfect() ? 'ON' : 'OFF'));
+  }
+
+  /** P / pad Y: compare the pixel-perfect look (integer zoom, snapped pixels) with fit-to-window and sub-pixel motion. */
+  private togglePixelPerfect(): void {
+    const on = togglePixelPerfect(this.game);
+    this.cam.setRoundPixels(on);
+    this.refreshPixelLabel();
+    this.coach.say('PIXEL PERFECT ' + (on ? 'ON' : 'OFF'), 1.5, 0xffe9a8);
   }
 
   /** SPACE / click: start, reboot after a defeat, or move on after a victory. */
   private confirm(): void {
-    if (this.won) this.scene.restart({ level: Math.min(LEVELS.length - 1, this.levelIdx + (this.levelIdx < LEVELS.length - 1 ? 1 : 0)) });
-    else if (this.dead) this.scene.restart({ level: this.levelIdx });
+    if (this.won) this.go(Math.min(LEVELS.length - 1, this.levelIdx + (this.levelIdx < LEVELS.length - 1 ? 1 : 0)));
+    else if (this.dead) this.go(this.levelIdx);
     else this.begin();
   }
 
@@ -178,7 +237,7 @@ export class MainScene extends Phaser.Scene {
   private pick(d: number): void {
     if (this.started || this.dead || this.won) return;
     const n = Math.min(this.unlocked - 1, Math.max(0, this.levelIdx + d));
-    if (n !== this.levelIdx) this.scene.restart({ level: n });
+    if (n !== this.levelIdx) this.go(n);
   }
 
   /** " (-12 MS)" when the player has calibrated an audio offset, so it is visible on the title screen. */
@@ -244,9 +303,10 @@ export class MainScene extends Phaser.Scene {
     this.time.delayedCall(60, () => f.destroy());
   }
 
-  /** A heavy pounds the hull. */
+  /** A heavy pounds the shield. */
   private slam(e: Enemy): void {
-    this.hurt(e.def.slamDmg ?? 8);
+    const hx = this.hexapod;
+    this.hitHexapod(e.def.slamDmg ?? 8, hx.contact(e.x, e.cy, e.def.box.w / 2, e.def.box.h / 2) ?? hx.contactToward(e.x, e.cy));
     this.shake = Math.max(this.shake, 3);
     this.particles.puff(e.x - 12, GY - 1, 6, 0xb89aa8, 45);
   }
@@ -265,16 +325,97 @@ export class MainScene extends Phaser.Scene {
     e.destroy();
   }
 
-  /** Damage is scaled by the lesson (gentler while the player is still learning) but a hit always costs at least 1. */
-  private hurt(n: number): void {
-    const dmg = Math.max(1, Math.round(n * this.lesson.dmgScale));
-    if (this.dead || !this.hexapod.takeHit(dmg)) return;
+  /**
+   * Something touched the hexapod at `c`. The dome always ripples (even during the invulnerability frames);
+   * damage is scaled by the lesson (gentler while the player is still learning), always at least 1, and goes into
+   * the shield first - only what is left over reaches the hull.
+   */
+  private hitHexapod(n: number, c: Contact): void {
+    if (this.dead) return;
+    const hx = this.hexapod;
+    this.shieldFx.impact(c, hx.shield > 0);
+    const r = hx.takeHit(Math.max(1, Math.round(n * this.lesson.dmgScale)));
+    if (!r) return;
+    this.shake = Math.max(this.shake, r.hull > 0 ? 2 : 1);
+    if (r.broke) {
+      this.shieldFx.shatter(hx);
+      this.coach.say('SHIELD DOWN!', 2, 0xff3846);
+      this.shake = Math.max(this.shake, 3);
+    }
+    if (hx.hp <= 0) this.die();
+  }
+
+  /** An explosion sprite (scale 1 small, 2 big, 3 boss). */
+  private boom(x: number, y: number, scale: number): void {
+    const b = this.add.sprite(x, y, 'boom').setDepth(9).setScale(scale).play('boom');
+    b.once('animationcomplete', () => b.destroy());
+  }
+
+  // ---------- bosses (Phase 7)
+
+  private spawnBoss(gate: Gate, runBeat: number): void {
+    if (this.boss && !this.boss.dying) this.boss.retreat(); // an older mini-boss that is still around leaves
+    const mini = gate.kind === 'miniboss';
+    this.boss = Boss.create(this, bossDef(gate.boss), { title: gate.title, mini, hpMul: this.level.def.hpMul, tint: gate.tint }, runBeat);
+    this.bossCycle = gate.cycle;
+    this.coach.say('WARNING: ' + gate.title, 3, 0xff3846);
     this.shake = Math.max(this.shake, 2);
-    if (this.hexapod.hp <= 0) this.die();
+  }
+
+  private bossFire(b: Boss, shot: BossShot): void {
+    const hx = this.hexapod;
+    const m = b.muzzle();
+    const a = Math.atan2(hx.y - HULL_CY - m.y, hx.x - m.x) + shot.offset;
+    this.shots.push(new EnemyShot(this, m.x, m.y, a, shot.speed, shot.dmg, 0xff9a40));
+    const f = this.add.sprite(m.x, m.y, 'flash', 1).setOrigin(3 / 16, 0.5).setRotation(a).setDepth(9).setTint(0xff6040);
+    this.time.delayedCall(60, () => f.destroy());
+  }
+
+  private killBoss(b: Boss): void {
+    b.hp = 0;
+    b.dying = true;
+    this.bossDyingT = 1.5;
+    this.bossBoomT = 0;
+    this.score += b.mini ? 10 : 25;
+    this.coach.say(b.mini ? 'MINI-BOSS DOWN!' : 'BOSS DOWN! HOLD ON FOR THE BARRAGE', 3, 0xffd25a);
+    if (!b.mini) this.finishing = true; // the next barrage ends the level
+  }
+
+  /** The blow-up: a string of explosions over the hull of the boss, then one big one. */
+  private bossDeath(b: Boss, dt: number): void {
+    this.bossDyingT -= dt;
+    this.bossBoomT -= dt;
+    const w = b.rig.box.w;
+    const h = b.rig.box.h;
+    if (this.bossBoomT <= 0) {
+      this.bossBoomT = 0.1;
+      this.boom(b.x + (Math.random() - 0.5) * w, b.cy + (Math.random() - 0.5) * h, Math.random() < 0.4 ? 2 : 1);
+      this.shake = Math.max(this.shake, 2.5);
+    }
+    if (this.bossDyingT <= 0) {
+      this.boom(b.x, b.cy, 3);
+      this.particles.puff(b.x, b.cy, 14, 0xffd25a, 70);
+      this.shake = Math.max(this.shake, 5);
+      b.destroy();
+      this.boss = undefined;
+      this.hud.setBoss(null);
+    }
+  }
+
+  /** Fodder types the current lesson has introduced (only crawlers and drones are ever fodder). */
+  private fodderOf(l: Lesson): readonly FodderType[] {
+    if (l.id !== this.fodderLesson) {
+      this.fodderLesson = l.id;
+      const set = new Set<FodderType>();
+      for (const e of l.script) for (const m of WAVES[e.wave].members) if (m.type === 'crawler' || m.type === 'drone') set.add(m.type);
+      this.fodder = set.size > 0 ? [...set] : ['crawler'];
+    }
+    return this.fodder;
   }
 
   private die(): void {
     this.dead = true;
+    this.hud.setBoss(null);
     this.coach.hide();
     this.music?.stop();
     this.dim.setVisible(true);
@@ -291,6 +432,7 @@ export class MainScene extends Phaser.Scene {
   /** The barrage after the boss gate has finished the level: results card, rank, next level unlocked. */
   private win(): void {
     this.won = true;
+    this.hud.setBoss(null);
     this.coach.hide();
     this.music?.stop();
     const hull = Math.max(0, Math.round(this.hexapod.hp));
@@ -311,20 +453,32 @@ export class MainScene extends Phaser.Scene {
 
   update(time: number, delta: number): void {
     const dt = Math.min(delta, 50) / 1000;
-    if (this.dead || this.won) return;
+    const snap = isPixelPerfect();
+
+    // ---------- gamepad: menu buttons work on every screen (title, defeat, victory)
+    const pf = this.pad.poll();
+    if (pf.mute) this.sound.mute = !this.sound.mute;
+    if (pf.pixel) this.togglePixelPerfect();
+    if (pf.confirm) this.confirm();
+    if (pf.restart && this.started) this.go(this.levelIdx);
+    if (!this.started && (pf.pickL || pf.pickR)) this.pick(pf.pickR ? 1 : -1);
+    if (this.leaving || this.dead || this.won) return;
     const hx = this.hexapod;
     if (!this.started) {
-      this.hud.draw({ started: false, hp: hx.hp, mode: 'move', cyclePos: 0, beatFrac: 0, warn: false, beatsToLatch: 0 });
+      this.hud.draw({ started: false, hp: hx.hp, shield: hx.shield, recharging: false, time, mode: 'move', cyclePos: 0, beatFrac: 0, warn: false, beatsToLatch: 0 });
       return;
     }
 
     // ---------- music clock -> beat, bar, phase
     const beat = this.beats.update(dt);
     const { mode, p } = beat;
-    // The barrage that opens the cycle after the boss gate finishes the level (the boss has had its whole cycle).
-    if (beat.cycle >= this.level.cycles && mode !== 'barrage') {
-      this.win();
-      return;
+    // The level ends with the barrage after the boss has gone down (the boss gate loops until it is dead).
+    if (this.finishing) {
+      if (mode === 'barrage') this.sawBarrage = true;
+      else if (this.sawBarrage) {
+        this.win();
+        return;
+      }
     }
     // Legs clamp at the END of the orange latch segment so the plant lands on the drop; the barrage is always planted.
     const planted = beat.planted;
@@ -340,6 +494,12 @@ export class MainScene extends Phaser.Scene {
         // The barrage is over: the reactor cools down and the hull patches itself.
         const fixed = hx.repair(BARRAGE_REPAIR);
         if (fixed > 0) this.coach.say('HULL REPAIRED +' + fixed, 2);
+        // A mini-boss that outlived the barrage after its own cycle pulls out.
+        const b = this.boss;
+        if (b && b.mini && !b.dying && b.brain.state !== 'retreat' && beat.cycle > this.bossCycle) {
+          b.retreat();
+          this.coach.say('MINI-BOSS RETREATS', 2, 0xff9628);
+        }
       }
       this.lastMode = mode;
     }
@@ -348,18 +508,25 @@ export class MainScene extends Phaser.Scene {
     const fx = this.beatFx.update(beat);
     if (fx.edge && fx.accent && mode === 'latch' && !planted) this.shake = Math.max(this.shake, 1);
 
-    // ---------- world scroll (stops while planted) + hexapod (anchored, aims with the mouse)
+    // ---------- world scroll (stops while planted) + hexapod (anchored)
     // The world only moves once the feet are free again, and stops as they plant, so planted feet never slide.
     // It slows through the warning bar and the whole orange latch segment (beat.slow), so the clamp is felt coming.
+    this.scroll.snap = snap;
     this.scroll.update(dt, planted || hx.legsPlanted, beat.slow);
     const k = this.keys;
     const ptr = this.input.activePointer;
+    // Aim: keys, d-pad and left stick turn the turret; the right stick sets its angle. Using any of them takes the
+    // turret off the mouse until the mouse moves again.
+    const aimRate = Phaser.Math.Clamp((k.DOWN.isDown ? 1 : 0) - (k.UP.isDown ? 1 : 0) + pf.aimRate, -1, 1);
+    if (aimRate !== 0 || pf.aimAngle !== null) this.aimSource = 'manual';
     hx.update(dt, {
       planted,
       scrollSpeed: this.scroll.speed,
-      dir: (k.D.isDown || k.RIGHT.isDown ? 1 : 0) - (k.A.isDown || k.LEFT.isDown ? 1 : 0),
-      aim: this.moved ? { x: ptr.x, y: ptr.y } : null,
+      dir: Phaser.Math.Clamp((k.D.isDown || k.RIGHT.isDown ? 1 : 0) - (k.A.isDown || k.LEFT.isDown ? 1 : 0) + pf.nudge, -1, 1),
+      aim: { point: this.aimSource === 'pointer' && this.moved ? { x: ptr.x, y: ptr.y } : null, rate: aimRate, angle: pf.aimAngle },
+      snap,
     });
+    this.shieldFx.update(dt, hx, snap);
 
     // ---------- weapons
     if (mode === 'barrage') {
@@ -386,8 +553,27 @@ export class MainScene extends Phaser.Scene {
     // ---------- waves: scheduled on the music's beat/bar clock, never on seconds
     for (const order of this.director.update(beat.runBeat)) this.spawn(order);
 
+    // ---------- barrage feed: never leave the player with nothing to shoot (esp. when the raid fire starts)
+    const bossLive = this.boss !== undefined && !this.boss.dying;
+    const feed = this.feed.update({
+      runBeat: beat.runBeat,
+      mode,
+      beatsToDrop: mode === 'barrage' ? 0 : CYCLE_BEATS - p / BEAT,
+      live: this.enemies.length + (bossLive ? 2 : 0),
+      stock: FEED_STOCK[this.lesson.stage],
+      fodder: this.fodderOf(this.lesson),
+    });
+    for (const order of feed) this.spawn(order);
+
+    // ---------- bosses: gate bosses walk in on bar 2 of their cycle
+    const gate = this.level.gateAt(beat.cycle);
+    if (gate && !this.spawnedGates.has(gate.cycle) && beat.barInCycle >= 2) {
+      this.spawnedGates.add(gate.cycle);
+      this.spawnBoss(gate, beat.runBeat);
+    }
+
     // ---------- enemies (each runs its own state machine: enter -> hold in slot -> attack on a bar line)
-    const ctx: BrainCtx = { dt, time, scroll: this.scroll.speed, runBeat: beat.runBeat, hexX: hx.x, hullY: hx.y - HULL_CY, groundY: GY };
+    const ctx: BrainCtx = { dt, time, scroll: this.scroll.speed, runBeat: beat.runBeat, hexX: hx.x, hullY: hx.y - HULL_CY, groundY: GY, snap };
     for (const e of this.enemies) {
       const ev = e.update(ctx);
       if (ev.fire) this.enemyFire(e);
@@ -397,19 +583,44 @@ export class MainScene extends Phaser.Scene {
         e.destroy();
         continue;
       }
-      if (e.rams(hx.x, ctx.hullY)) {
-        this.hurt(Math.ceil(e.def.ram * (planted ? 0.5 : 1)));
+      const c = e.rams(hx);
+      if (c) {
+        this.hitHexapod(Math.ceil(e.def.ram * (planted ? 0.5 : 1)), c);
         this.kill(e);
       }
     }
 
-    // ---------- enemy bolts: they hurt the hull, but any round of yours shoots them down
+    // ---------- the boss: armored while walking, open during the latch and the barrage
+    const boss = this.boss;
+    if (boss) {
+      const bev = boss.update({ dt, time, scroll: this.scroll.speed, runBeat: beat.runBeat, hexX: hx.x, exposed: mode !== 'move', snap });
+      for (const shot of bev.shots) this.bossFire(boss, shot);
+      for (const w of bev.summon) this.director.inject(w, beat.runBeat);
+      const touch = boss.touches(hx);
+      if (touch) {
+        boss.struck = true;
+        this.hitHexapod(boss.brain.lungeDmg, touch);
+        this.shake = Math.max(this.shake, 3);
+      }
+      if (boss.enragedNow) {
+        boss.enragedNow = false;
+        this.coach.say('ENRAGED!', 2, 0xff3846);
+        this.shake = Math.max(this.shake, 3);
+      }
+      if (boss.dying) this.bossDeath(boss, dt);
+      else if (boss.brain.gone) {
+        boss.destroy();
+        this.boss = undefined;
+      }
+    }
+
+    // ---------- enemy bolts: they burst on the shield, but any round of yours shoots them down
     for (const s of this.shots) {
       s.update(dt);
       if (s.dead) continue;
-      if (Math.abs(s.sprite.x - hx.x) < HULL_HALF_W + 2 && Math.abs(s.sprite.y - ctx.hullY) < HULL_HALF_H + 2) {
-        this.hurt(s.dmg);
-        this.particles.puff(s.sprite.x, s.sprite.y, 3, 0xff4060, 30);
+      const c = hx.contact(s.sprite.x, s.sprite.y, 2, 2);
+      if (c) {
+        this.hitHexapod(s.dmg, c);
         s.destroy();
         continue;
       }
@@ -437,6 +648,14 @@ export class MainScene extends Phaser.Scene {
           break;
         }
       }
+      const bs = this.boss;
+      if (b.dead || !bs || b.hit.has(bs) || !bs.contains(b.sprite.x, b.sprite.y)) continue;
+      b.hit.add(bs);
+      bs.hurt(b.dmg);
+      // Orange sparks when the plating is open, dull grey tinks when the armor turns the round.
+      this.particles.puff(b.sprite.x, b.sprite.y, 2, bs.exposed ? 0xffd25a : 0x9aa4c0, 30);
+      if (bs.hp <= 0 && !bs.dying) this.killBoss(bs);
+      if (!b.pierces) b.destroy();
     }
     this.particles.update(dt);
     this.enemies = this.enemies.filter((e) => !e.dead);
@@ -445,14 +664,18 @@ export class MainScene extends Phaser.Scene {
 
     // ---------- camera is fixed (the world scrolls instead); it only carries screen shake
     this.shake = Math.max(0, this.shake - dt * 14);
-    const sh = Math.round(this.shake);
-    this.cam.setScroll(sh ? (Math.random() < 0.5 ? -sh : sh) : 0, sh ? (Math.random() < 0.5 ? -sh : sh) : 0);
+    if (snap) {
+      const sh = Math.round(this.shake);
+      this.cam.setScroll(sh ? (Math.random() < 0.5 ? -sh : sh) : 0, sh ? (Math.random() < 0.5 ? -sh : sh) : 0);
+    } else this.cam.setScroll((Math.random() * 2 - 1) * this.shake, (Math.random() * 2 - 1) * this.shake);
 
     this.hud.setKills(this.score);
     this.hud.setLesson(this.lesson.stage === 'gate' ? this.lesson.title : this.lesson.stage.toUpperCase() + ' ' + this.lesson.title, STAGE_TINT[this.lesson.stage]);
     this.hud.setLevel(`LV ${this.levelIdx + 1}  CYCLE ${Math.min(this.level.cycles, beat.cycle + 1)}/${this.level.cycles}`);
+    const bb = this.boss;
+    this.hud.setBoss(bb ? { name: bb.title, frac: Math.max(0, bb.hp / bb.maxHp), exposed: bb.exposed && !bb.dying, mini: bb.mini } : null);
     this.coach.update(dt, this.lesson, beat.barInCycle);
-    this.hud.draw({ started: true, hp: hx.hp, mode, cyclePos: p, beatFrac: beat.beatFrac, warn: beat.warn, beatsToLatch: beat.beatsToLatch });
+    this.hud.draw({ started: true, hp: hx.hp, shield: hx.shield, recharging: hx.recharging, time, mode, cyclePos: p, beatFrac: beat.beatFrac, warn: beat.warn, beatsToLatch: beat.beatsToLatch });
     this.debug.update(delta, beat, this.beats.info());
   }
 }

@@ -1,12 +1,27 @@
 import type Phaser from 'phaser';
-import { BARRAGE_END, CYC, H, LATCH_START, W } from '../config';
+import { BARRAGE_END, CYC, H, HULL_MAX, LATCH_START, SHIELD_MAX, W } from '../config';
 import type { Mode } from '../types';
 
 type BitmapText = Phaser.GameObjects.BitmapText;
 
+/** The boss bar at the bottom of the screen. */
+export interface BossHud {
+  name: string;
+  /** 0..1 */
+  frac: number;
+  /** Plating open (latch / barrage): full damage. */
+  exposed: boolean;
+  mini: boolean;
+}
+
 export interface HudState {
   started: boolean;
   hp: number;
+  /** Shield points, and whether it is recharging right now. */
+  shield: number;
+  recharging: boolean;
+  /** Scene time in ms (for the blink of an empty shield). */
+  time: number;
   mode: Mode;
   /** Position on the 20 s cycle bar, in seconds. */
   cyclePos: number;
@@ -24,6 +39,9 @@ export class Hud {
   private readonly modeText: BitmapText;
   private readonly lessonText: BitmapText;
   private readonly levelText: BitmapText;
+  private readonly bossName: BitmapText;
+  private readonly bossState: BitmapText;
+  private boss: BossHud | null = null;
   private lessonLabel = '';
   private levelLabel = '';
 
@@ -32,12 +50,15 @@ export class Hud {
       scene.add.bitmapText(x, y, 'px', s).setTint(tint).setScrollFactor(0).setDepth(21);
     this.bars = scene.add.graphics().setScrollFactor(0).setDepth(20);
     this.edge = scene.add.graphics().setScrollFactor(0).setDepth(19);
-    T(6, 14, 'HULL');
+    T(70, 3, 'SHIELD', 0x4ae8ff);
+    T(70, 10, 'HULL', 0x5ad66f);
     this.kills = T(314, 6, 'KILLS 0').setOrigin(1, 0);
     this.modeText = T(160, 15, '').setOrigin(0.5, 0);
     T(314, 14, 'BEST ' + best, 0x8c7aa0).setOrigin(1, 0);
     this.lessonText = T(6, 22, '');
     this.levelText = T(314, 22, '', 0x8c7aa0).setOrigin(1, 0);
+    this.bossName = T(160, 160, '').setOrigin(0.5, 0).setVisible(false);
+    this.bossState = T(244, 168, '').setVisible(false);
   }
 
   /** Lesson badge under the hull bar, e.g. "INTRO DRONES" (green), "PRACTICE FULL PATROL" (yellow), "MASTERY" (red). */
@@ -54,6 +75,17 @@ export class Hud {
     this.levelText.setText(label);
   }
 
+  /** Show the boss bar for this boss, or hide it with null. */
+  setBoss(b: BossHud | null): void {
+    this.boss = b;
+    this.bossName.setVisible(b !== null);
+    this.bossState.setVisible(b !== null);
+    if (b) {
+      this.bossName.setText(`${b.mini ? 'MINI-BOSS' : 'BOSS'} ${b.name}`).setTint(b.mini ? 0xff9628 : 0xff3846);
+      this.bossState.setText(b.exposed ? 'EXPOSED!' : 'ARMORED').setTint(b.exposed ? 0xffd25a : 0x8c7aa0);
+    }
+  }
+
   setKills(n: number): void {
     this.kills.setText('KILLS ' + n);
   }
@@ -63,8 +95,12 @@ export class Hud {
     const e = this.edge;
     g.clear();
     e.clear();
-    g.fillStyle(0x14141e, 1).fillRect(5, 5, 62, 7).fillRect(99, 5, 122, 7);
-    g.fillStyle(s.hp > 30 ? 0x5ad66f : 0xff3846, 1).fillRect(6, 6, Math.max(0, Math.round((60 * s.hp) / 100)), 5);
+    g.fillStyle(0x14141e, 1).fillRect(5, 3, 62, 6).fillRect(5, 10, 62, 6).fillRect(99, 5, 122, 7);
+    // Shield (cyan; flashes white while it recharges, the frame blinks red when it is all the way down) over the hull bar.
+    const down = s.shield <= 0;
+    if (down && Math.floor(s.time / 180) % 2 === 0) g.fillStyle(0xff3846, 1).fillRect(5, 3, 62, 1).fillRect(5, 8, 62, 1).fillRect(5, 3, 1, 6).fillRect(66, 3, 1, 6);
+    g.fillStyle(s.recharging && Math.floor(s.time / 90) % 2 === 0 ? 0xe8ffff : 0x4ae8ff, 1).fillRect(6, 4, Math.max(0, Math.round((60 * s.shield) / SHIELD_MAX)), 4);
+    g.fillStyle(s.hp > 30 ? 0x5ad66f : 0xff3846, 1).fillRect(6, 11, Math.max(0, Math.round((60 * s.hp) / HULL_MAX)), 4);
     const bw = 120;
     const a = Math.round((bw * BARRAGE_END) / CYC);
     const l = Math.round((bw * LATCH_START) / CYC);
@@ -72,6 +108,11 @@ export class Hud {
     g.fillStyle(0x4a5470, 1).fillRect(100 + a, 6, l - a, 5);
     g.fillStyle(0xff9628, 1).fillRect(100 + l, 6, bw - l, 5);
     g.fillStyle(0xffffff, 1).fillRect(100 + Math.round((bw * s.cyclePos) / CYC) - 1, 3, 2, 11);
+    if (this.boss) {
+      const b = this.boss;
+      g.fillStyle(0x14141e, 1).fillRect(79, 167, 162, 6);
+      g.fillStyle(b.exposed ? 0xffd25a : b.mini ? 0xff9628 : 0xff3846, 1).fillRect(80, 168, Math.max(0, Math.round(160 * b.frac)), 4);
+    }
     if (!s.started) {
       this.modeText.setText('');
       return;

@@ -4,7 +4,7 @@ import { ENEMIES, type EnemyDef, type EnemyType } from '../data/enemies';
 import { slotX, slotY } from '../data/waves';
 import type { SpawnOrder } from '../systems/waves';
 import { EnemyBrain, type BrainCtx, type BrainEvents } from './enemyBrain';
-import { HULL_HALF_H, HULL_HALF_W } from './Hexapod';
+import type { Contact, Hexapod } from './Hexapod';
 
 /**
  * An enemy in the scrolling world: a sprite driven by an EnemyBrain. Data (stats, behaviour kind) comes from
@@ -32,7 +32,7 @@ export class Enemy {
     // Enemies always come in from just beyond the right edge (flyers may drop in from above it).
     const startX = W + 14 + d.frame[0] / 2 + Math.random() * 10;
     const startY = d.ground ? GY : order.entry === 'above' ? -14 : sy;
-    this.brain = new EnemyBrain(d, sx, sy, startX, startY, order.hold ?? d.hold, order.index);
+    this.brain = new EnemyBrain(d, sx, sy, startX, startY, order.hold ?? d.hold, order.index, order.speedMul ?? 1);
     // Sheet art faces right; enemies always face the hexapod (left).
     this.sprite = scene.add
       .sprite(startX, startY, d.key)
@@ -55,14 +55,15 @@ export class Enemy {
   }
 
   /** Vertical centre of the hit box. */
-  private get cy(): number {
+  get cy(): number {
     return this.def.ground ? this.brain.y - this.def.box.h / 2 : this.brain.y;
   }
 
   update(c: BrainCtx): BrainEvents {
     const ev = this.brain.update(c);
     const s = this.sprite;
-    s.setPosition(Math.round(this.brain.x), Math.round(this.brain.y));
+    if (c.snap) s.setPosition(Math.round(this.brain.x), Math.round(this.brain.y));
+    else s.setPosition(this.brain.x, this.brain.y);
 
     // Walkers: the leg animation follows the speed relative to the GROUND - it runs backwards while the
     // unit backpedals against the scroll and stops when the world is planted.
@@ -94,13 +95,9 @@ export class Enemy {
     return Math.abs(px - this.brain.x) < this.def.box.w / 2 && Math.abs(py - this.cy) < this.def.box.h / 2;
   }
 
-  /** Has this enemy reached the hull (hexapod x, hull-centre y)? Only rammers can. */
-  rams(hexX: number, hullY: number): boolean {
-    return (
-      this.def.ram > 0 &&
-      Math.abs(hexX - this.brain.x) < HULL_HALF_W + this.def.box.w / 2 &&
-      Math.abs(hullY - this.cy) < HULL_HALF_H + this.def.box.h / 2
-    );
+  /** Has this enemy touched the hexapod's shield (or hull, once the shield is down)? Only rammers can. */
+  rams(hx: Hexapod): Contact | null {
+    return this.def.ram > 0 ? hx.contact(this.brain.x, this.cy, this.def.box.w / 2, this.def.box.h / 2) : null;
   }
 
   hurt(dmg: number): void {

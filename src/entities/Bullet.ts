@@ -1,12 +1,11 @@
 import type Phaser from 'phaser';
 import { GY, W } from '../config';
-import type { Enemy } from './Enemy';
 
 export class Bullet {
   readonly sprite: Phaser.GameObjects.Image;
   readonly dmg: number;
-  /** Enemies already damaged by this bullet (heavy rounds pierce, so they can pass several). */
-  readonly hit = new Set<Enemy>();
+  /** Enemies / bosses already damaged by this bullet (heavy rounds pierce, so they can pass several). */
+  readonly hit = new Set<object>();
   dead = false;
   private readonly vx: number;
   private readonly vy: number;

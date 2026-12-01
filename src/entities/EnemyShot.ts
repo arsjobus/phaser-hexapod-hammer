@@ -16,8 +16,10 @@ export class EnemyShot {
     angle: number,
     speed: number,
     readonly dmg: number,
+    tint?: number,
   ) {
     this.sprite = scene.add.image(x, y, 'bolt').setDepth(8);
+    if (tint !== undefined) this.sprite.setTint(tint);
     this.vx = Math.cos(angle) * speed;
     this.vy = Math.sin(angle) * speed;
   }

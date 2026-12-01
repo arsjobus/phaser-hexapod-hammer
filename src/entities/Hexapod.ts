@@ -1,5 +1,27 @@
 import Phaser from 'phaser';
-import { ANCHOR_X, GY, HULL_DROP, INVULN_TIME, LATCH_STEPS, LATCH_TIME, NUDGE_RANGE, NUDGE_SPEED, SPRITE_H, WALK_CYCLE_PX, WALK_FRAMES } from '../config';
+import {
+  AIM_MAX,
+  AIM_MIN,
+  AIM_RATE,
+  ANCHOR_X,
+  DOME_RX,
+  DOME_RY,
+  GY,
+  HULL_DROP,
+  HULL_MAX,
+  INVULN_TIME,
+  LATCH_STEPS,
+  LATCH_TIME,
+  NUDGE_RANGE,
+  NUDGE_SPEED,
+  SHIELD_BREAK_DELAY,
+  SHIELD_DELAY,
+  SHIELD_MAX,
+  SHIELD_RATE,
+  SPRITE_H,
+  WALK_CYCLE_PX,
+  WALK_FRAMES,
+} from '../config';
 
 export interface HexapodInput {
   /** True while latching or barraging: legs are clamped, no nudging. */
@@ -8,9 +30,36 @@ export interface HexapodInput {
   scrollSpeed: number;
   /** -1 / 0 / 1 from A/D (small nudge around the anchor). */
   dir: number;
-  /** Screen-space aim point, or null until the mouse has moved. */
-  aim: { x: number; y: number } | null;
+  aim: AimInput;
+  /** Pixel-perfect mode: draw everything on whole pixels. */
+  snap: boolean;
 }
+
+/** What drives the turret this frame. The scene picks the active device; the turret angle itself lives in the Hexapod. */
+export interface AimInput {
+  /** Screen-space aim point (the mouse), or null when the mouse is not the active aim device. */
+  point: { x: number; y: number } | null;
+  /** Keys, d-pad, left stick: -1 = turn up .. +1 = turn down (scaled by AIM_RATE). */
+  rate: number;
+  /** Right stick: an absolute angle in radians (+ = down), or null while the stick is idle. */
+  angle: number | null;
+}
+
+/** Where something touched the shield (or the hull when the shield is down). `phi` is the spot on the dome arc: 0 = front, -PI/2 = top, -PI = rear. */
+export interface Contact {
+  phi: number;
+  x: number;
+  y: number;
+}
+
+/** What a hit did: how much the shield soaked, how much reached the hull, and whether it just knocked the shield down. */
+export interface HitResult {
+  shield: number;
+  hull: number;
+  broke: boolean;
+}
+
+const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
 // Leg-sheet frame layout (see tools/gen_assets.py): 0-11 walk, 12 idle, 13-16 latch steps.
 const IDLE_FRAME = WALK_FRAMES;
@@ -38,7 +87,10 @@ export class Hexapod {
   readonly turret: Phaser.GameObjects.Image;
   readonly y = GY;
   x = ANCHOR_X;
-  hp = 100;
+  /** Hull points. Only damaged once the shield is down; patched a little at the end of every barrage. */
+  hp = HULL_MAX;
+  /** Shield points: takes hits first, recharges SHIELD_DELAY seconds after the last one. */
+  shield = SHIELD_MAX;
   /** World-space turret angle in radians (always faces right). */
   aimAngle = 0;
   /** 0 = legs free, 1 = fully planted. Eases over LATCH_TIME. */
@@ -49,6 +101,9 @@ export class Hexapod {
   private flash = 0;
   private kick = 0;
   private hullBump = 0;
+  /** Seconds since the last hit, and how long the shield waits before it recharges (longer after a break). */
+  private sinceHit = 99;
+  private rechargeAfter = SHIELD_DELAY;
 
   constructor(scene: Phaser.Scene) {
     const mk = (key: string, frame: number, depth: number): Phaser.GameObjects.Sprite =>
@@ -70,8 +125,17 @@ export class Hexapod {
     return HULL_DROP[Math.min(LATCH_STEPS - 1, Math.floor(this.latch * LATCH_STEPS))];
   }
 
+  /** True while the shield is coming back (the wait is over and it is not full yet). */
+  get recharging(): boolean {
+    return this.shield < SHIELD_MAX && this.sinceHit >= this.rechargeAfter;
+  }
+
   update(dt: number, inp: HexapodInput): void {
     const { planted } = inp;
+
+    // Shield: recharges once it has been left alone long enough.
+    this.sinceHit += dt;
+    if (this.recharging) this.shield = Math.min(SHIELD_MAX, this.shield + SHIELD_RATE * dt);
 
     // Planted feet must not slide: the nudge is cut hard (not eased) the moment the legs plant.
     if (planted || this.latch > 0) this.vx = 0;
@@ -85,8 +149,8 @@ export class Hexapod {
     this.latch = Phaser.Math.Clamp(this.latch + (planted ? dt : -dt) / LATCH_TIME, 0, 1);
 
     // Legs: walk cycle follows how far the ground has slid under them (stance feet stay put on the ground).
-    const px = Math.round(this.x);
-    const py = Math.round(this.y);
+    const px = inp.snap ? Math.round(this.x) : this.x;
+    const py = inp.snap ? Math.round(this.y) : this.y;
     let frame: number;
     if (this.latch > 0) frame = LATCH_FRAME + Math.min(LATCH_STEPS - 1, Math.floor(this.latch * LATCH_STEPS));
     else if (inp.scrollSpeed + this.vx < 4) frame = IDLE_FRAME;
@@ -103,15 +167,18 @@ export class Hexapod {
     const dy = this.hullDrop + this.hullBump;
     this.hull.setPosition(px, py + dy).setFrame(this.latch >= 0.5 ? 1 : 0);
 
-    // Mouse aim: forward arc only. The turret rides on the hull.
+    // Aim: forward arc only. The turret rides on the hull. One angle, three ways to change it: the mouse points at a
+    // spot, the right stick sets the angle directly, keys / d-pad / left stick turn it at AIM_RATE.
     const tx = this.x;
     const ty = this.y - TURRET_Y + dy;
-    const mx = inp.aim ? inp.aim.x : tx + 100;
-    const my = inp.aim ? inp.aim.y : ty;
-    this.aimAngle = Phaser.Math.Clamp(Math.atan2(my - ty, Math.max(mx - tx, 1)), -1.22, 0.44);
-    this.turret
-      .setPosition(Math.round(tx - Math.cos(this.aimAngle) * this.kick), Math.round(ty - Math.sin(this.aimAngle) * this.kick))
-      .setRotation(this.aimAngle);
+    const a = inp.aim;
+    if (a.angle !== null) this.aimAngle = a.angle;
+    else if (a.point) this.aimAngle = Math.atan2(a.point.y - ty, Math.max(a.point.x - tx, 1));
+    if (a.rate !== 0) this.aimAngle += a.rate * AIM_RATE * dt;
+    this.aimAngle = clamp(this.aimAngle, AIM_MIN, AIM_MAX);
+    const rx = tx - Math.cos(this.aimAngle) * this.kick;
+    const ry = ty - Math.sin(this.aimAngle) * this.kick;
+    this.turret.setPosition(inp.snap ? Math.round(rx) : rx, inp.snap ? Math.round(ry) : ry).setRotation(this.aimAngle);
 
     this.flash = Math.max(0, this.flash - dt);
     for (const s of [this.legsFar, this.hull, this.legsNear]) {
@@ -137,19 +204,51 @@ export class Hexapod {
     this.kick = px;
   }
 
-  /** Apply damage. Returns false when the hit was ignored (invulnerability frames). */
-  takeHit(n: number): boolean {
-    if (this.inv > 0) return false;
-    this.hp -= n;
+  /** Shield first, then the hull. Returns null when the hit was ignored (invulnerability frames). */
+  takeHit(n: number): HitResult | null {
+    if (this.inv > 0) return null;
+    const soaked = Math.min(this.shield, n);
+    this.shield -= soaked;
+    const hull = n - soaked;
+    this.hp -= hull;
+    const broke = soaked > 0 && this.shield <= 0;
     this.inv = INVULN_TIME;
-    this.flash = 0.08;
-    return true;
+    this.sinceHit = 0;
+    this.rechargeAfter = this.shield <= 0 ? SHIELD_BREAK_DELAY : SHIELD_DELAY;
+    if (hull > 0) this.flash = 0.08;
+    return { shield: soaked, hull, broke };
+  }
+
+  /**
+   * Does a box (centre ex/ey, half sizes hw/hh) touch the hexapod? While the shield is up the target is the dome
+   * (everything bursts on its surface); with the shield down it is the much smaller hull box.
+   */
+  contact(ex: number, ey: number, hw: number, hh: number): Contact | null {
+    const cx = this.x;
+    const cy = this.y;
+    if (this.shield > 0) {
+      const x0 = (ex - hw - cx) / DOME_RX;
+      const x1 = (ex + hw - cx) / DOME_RX;
+      const y0 = (ey - hh - cy) / DOME_RY;
+      const y1 = Math.min(0, (ey + hh - cy) / DOME_RY);
+      if (y0 > 0) return null;
+      const nx = clamp(0, x0, x1);
+      const ny = clamp(0, y0, y1);
+      if (nx * nx + ny * ny > 1) return null;
+    } else if (Math.abs(ex - cx) >= HULL_HALF_W + hw || Math.abs(ey - (cy - HULL_CY)) >= HULL_HALF_H + hh) return null;
+    return this.contactToward(ex, ey);
+  }
+
+  /** The spot on the dome surface that faces (x, y). */
+  contactToward(x: number, y: number): Contact {
+    const phi = Math.atan2(Math.min(-0.05, (y - this.y) / DOME_RY), (x - this.x) / DOME_RX);
+    return { phi, x: this.x + Math.cos(phi) * DOME_RX, y: this.y + Math.sin(phi) * DOME_RY };
   }
 
   /** Patch the hull (capped at full health). Returns how many points were actually restored. */
   repair(n: number): number {
     const before = this.hp;
-    this.hp = Math.min(100, this.hp + n);
+    this.hp = Math.min(HULL_MAX, this.hp + n);
     return this.hp - before;
   }
 }

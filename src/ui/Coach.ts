@@ -14,6 +14,7 @@ export class Coach {
   private readonly text: BitmapText;
   private toast = '';
   private toastLeft = 0;
+  private toastTint = 0x5ad66f;
 
   constructor(scene: Phaser.Scene) {
     this.bg = scene.add.rectangle(W / 2, 35, W, 9, 0x0b0614, 0.5).setScrollFactor(0).setDepth(20).setVisible(false);
@@ -21,9 +22,10 @@ export class Coach {
   }
 
   /** Show a short message for `secs` seconds. */
-  say(text: string, secs = 2): void {
+  say(text: string, secs = 2, tint = 0x5ad66f): void {
     this.toast = text;
     this.toastLeft = secs;
+    this.toastTint = tint;
   }
 
   update(dt: number, lesson: Lesson, barInCycle: number): void {
@@ -32,7 +34,7 @@ export class Coach {
     let tint = 0xffffff;
     if (this.toastLeft > 0) {
       line = this.toast;
-      tint = 0x5ad66f;
+      tint = this.toastTint;
     } else {
       const tip = lesson.tips.find((t) => barInCycle >= t.bar && barInCycle < t.bar + (t.bars ?? 2));
       if (tip) {

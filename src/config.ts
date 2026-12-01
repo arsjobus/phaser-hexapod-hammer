@@ -15,6 +15,7 @@ export const CYC = BEATMAP.cycleBeats * BEAT; // barrage cycle length in seconds
 export const TRACK = BEATMAP.lengthBeats * BEAT; // nominal track length in seconds (the real decoded length is read from the audio)
 export const CYCLES_PER_LOOP = BEATMAP.lengthBeats / BEATMAP.cycleBeats; // 4 barrages per pass of the track
 export const BARS_PER_CYCLE = BEATMAP.cycleBeats / BEATMAP.beatsPerBar; // 12
+export const CYCLE_BEATS = BEATMAP.cycleBeats; // 48
 export const BEATS_PER_LOOP = BEATMAP.lengthBeats; // 192 beats in one pass of the track
 export const MAX_ENEMIES = 45; // spawn cap
 export const BARRAGE_END = BARRAGE_SECTION.toBeat * BEAT; // seconds into the cycle (3.33 s)
@@ -50,3 +51,20 @@ export const FONT_CHARS = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:!/-%+';
 
 export const BEST_KEY = 'hexapod_best';
 export const UNLOCK_KEY = 'hexapod_unlocked'; // localStorage key: how many levels the player may start (1-based count)
+
+// Phase 7: shield (Halo style). The shield takes every hit first and recharges when left alone; the hull is only
+// damaged once the shield is all the way down (damage that overflows the shield carries over to the hull).
+export const HULL_MAX = 100;
+export const SHIELD_MAX = 50;
+export const SHIELD_DELAY = 2.5; // seconds without a hit before the shield starts to recharge
+export const SHIELD_BREAK_DELAY = 4; // the same, after the shield was knocked all the way down
+export const SHIELD_RATE = 20; // shield points per second while recharging (empty -> full in 2.5 s)
+export const DOME_RX = 44; // the shield dome: half width and height above the ground, px
+export const DOME_RY = 46;
+
+// Phase 7: aiming. Mouse, UP/DOWN keys, d-pad / left stick (rate) and right stick (absolute) all drive one turret angle.
+export const AIM_MIN = -1.22; // radians, + = down
+export const AIM_MAX = 0.44;
+export const AIM_RATE = 2.2; // rad/s at full deflection
+
+export const PIXEL_PERFECT_KEY = 'hexapod_pixel_perfect'; // localStorage: '1' (default) = integer zoom + snapped pixels, '0' = fit-to-window + smooth

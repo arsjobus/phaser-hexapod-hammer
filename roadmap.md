@@ -78,15 +78,25 @@ Legend: `[x]` done, `[ ]` to do. Each phase should end with a playable build (`n
 - [x] Difficulty arc across 10 levels (L1-2 tutorial with tips and damage x0.5/0.75, L3-5 pressure, L6-8 escalation, L9-10 finale; `dmgMul` 1.0 -> 1.2, `hpMul` 1.0 -> 1.3, 100 s -> 160 s per level)
 - [x] Per-level backdrop palettes (tints on sky / far / mid / ground, pixel art untouched)
 - [x] HUD shows `LV n  CYCLE x/y`; gates show a banner and a `MINI-BOSS` / `BOSS` badge
-- [x] Gates are elite wave scripts for now (new `heavyPair` wave); the real bosses plug in during Phase 7
+- [x] Gates are elite wave scripts (new `heavyPair` wave); the bosses arrived in Phase 7
 - [ ] 3 distinct tracks and tempo/arrangement variants: all levels use the one track today. `config.ts` still derives its timing from the single beat map, so the second track needs those constants made per-track first
 - [ ] Terrain (L3-5 were meant to add terrain): nothing to schedule until hazards exist
 - [ ] Play-test the level lengths, the gate waves and the 1.0 -> 1.2 damage ramp (all numbers live in `LEVELS`)
 
-## Phase 7 - Mini-bosses and bosses
-- [ ] Beat-driven attack patterns (telegraph on the bar, strike on the downbeat)
-- [ ] ~6 mini-bosses (reuse rigs with palette swaps/new attacks) and 10 bosses
-- [ ] Latch-and-barrage as the boss damage window
+## Phase 7 - Mini-bosses and bosses  (DONE, pending play-test)
+- [x] Beat-driven attack patterns (`data/bosses.ts`, `entities/bossBrain.ts`, no Phaser): every attack sits on a bar and beat of the 12-bar cycle (bars 2-9), is telegraphed by a blink for the beat before and strikes exactly on its beat. Kinds: `aimed` burst, `fan`, `summon` (starts a wave), `lunge` (steps to the dome and back). Bolts are shootable
+- [x] 6 mini-bosses (3 rigs x palette swaps, shared by the 10 levels with their own titles/tints) and 10 bosses (3 big rigs), each boss with an enraged script below half health. New sheets `boss_*` / `mini_*` in `tools/gen_assets.py` (drawn light so a multiply tint can recolour them)
+- [x] Latch-and-barrage is the damage window: plating is ARMORED while the hexapod walks (`armor` = fraction of damage let through), EXPOSED (full damage, glowing core) during the latch and the barrage. Boss bar + `ARMORED` / `EXPOSED!` tag at the bottom of the screen
+- [x] Gate flow: a mini-boss walks in on bar 2 of its cycle and retreats when the NEXT barrage ends if it is still alive; the level boss stays (its script loops every cycle) until it is dead, then the next barrage finishes the level
+- [ ] Play-test the numbers: boss `hp` / `armor`, attack density per level, enraged scripts (all in `BOSSES` / `MINIBOSSES`), `hpMul` scaling
+
+### Phase 7 play-test feedback (done in the same patch)
+- [x] **No empty space** (`systems/feed.ts`, `FeedDirector`, no Phaser): an empty advance gets a filler after 2 beats; from 8 beats before the drop (the orange latch) the field is topped up to a stock per lesson stage (3 / 4 / 5 / 3), and the barrage keeps being fed all the way through, so the raid fire always has targets. Fodder is only crawlers / drones the lesson already introduced, walks in 1.8x faster and holds
+- [x] **Aim keys / gamepad**: UP / DOWN turn the turret (`AIM_RATE`), the last device used wins (moving the mouse hands the turret back). Gamepad (Phaser gamepad plugin, standard mapping): left stick / d-pad move + aim rate, right stick sets the angle, A / Start confirm, Back restart, X mute, Y pixel-perfect, LB / RB level select
+- [x] **Halo-style shield**: 50 shield (`SHIELD_MAX`) in front of 100 hull. Hits go to the shield first and overflow carries over to the hull; it recharges after 2.5 s without a hit (4 s after a break) at 20/s. Hits burst on a dome (`DOME_RX/RY`) instead of the hull box; with the shield down the smaller hull box is the target again
+- [x] **Shield effect** (`systems/shieldFx.ts`): faint cyan rim, honeycomb ripple + arc + flash where anything touches it (even during i-frames), amber and flickering when low, shatter on break (`SHIELD DOWN!`), sweep when it comes back, pulse when full. HUD shield bar above the hull bar
+- [x] **Pixel-perfect toggle** (P / pad Y, saved in localStorage, `systems/display.ts`): ON = integer zoom, crisp canvas, whole-pixel sprites / tiles / shake; OFF = zoom fills the window, smooth canvas, sub-pixel motion
+- [ ] Play-test: shield numbers (`SHIELD_*`), whether the dome should look stronger when idle, fodder density in the barrage, pixel-perfect OFF vs ON
 
 ## Phase 8 - Progression, unlockables, achievements
 - [ ] Save system (localStorage with try/catch fallback)
@@ -97,5 +107,5 @@ Legend: `[x]` done, `[ ]` to do. Each phase should end with a playable build (`n
 ## Phase 9 - Polish and release
 - [ ] SFX and hit feedback/juice
 - [ ] Leg-by-leg damage and overheat
-- [ ] Controller and touch support, pause menu, settings (volume, audio offset)
+- [ ] Touch support (controller is in since Phase 7), pause menu, settings (volume, audio offset)
 - [ ] itch.io page, cover art, release packaging

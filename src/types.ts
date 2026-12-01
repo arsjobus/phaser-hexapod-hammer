@@ -12,5 +12,5 @@ export interface Particle {
   dead?: boolean;
 }
 
-export type KeyName = 'A' | 'D' | 'LEFT' | 'RIGHT' | 'SPACE' | 'R' | 'M' | 'C' | 'F2';
+export type KeyName = 'A' | 'D' | 'LEFT' | 'RIGHT' | 'UP' | 'DOWN' | 'SPACE' | 'R' | 'M' | 'C' | 'P' | 'F2';
 export type Keys = Record<KeyName, Phaser.Input.Keyboard.Key>;
