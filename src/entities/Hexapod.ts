@@ -9,7 +9,11 @@ import {
   GY,
   HULL_DROP,
   HULL_MAX,
+  HULL_PIVOT,
   INVULN_TIME,
+  LEAN_MAX,
+  LEAN_RATE,
+  LEAN_STEP,
   LATCH_STEPS,
   LATCH_TIME,
   NUDGE_RANGE,
@@ -28,7 +32,7 @@ export interface HexapodInput {
   planted: boolean;
   /** Current world scroll speed (drives the walk cycle). */
   scrollSpeed: number;
-  /** -1 / 0 / 1 from A/D (small nudge around the anchor). */
+  /** -1 / 0 / 1 from A/D (small nudge around the anchor). A (-1) also rocks the hull nose-up, D (+1) nose-down. */
   dir: number;
   aim: AimInput;
   /** Pixel-perfect mode: draw everything on whole pixels. */
@@ -101,6 +105,8 @@ export class Hexapod {
   private flash = 0;
   private kick = 0;
   private hullBump = 0;
+  /** Chassis lean in radians (+ = nose down), eased toward the A/D input. */
+  private lean = 0;
   /** Seconds since the last hit, and how long the shield waits before it recharges (longer after a break). */
   private sinceHit = 99;
   private rechargeAfter = SHIELD_DELAY;
@@ -123,6 +129,11 @@ export class Hexapod {
   private get hullDrop(): number {
     if (this.latch <= 0) return 0;
     return HULL_DROP[Math.min(LATCH_STEPS - 1, Math.floor(this.latch * LATCH_STEPS))];
+  }
+
+  /** Current chassis lean in radians (+ = nose down): negative while backing up (A), positive while pushing forward (D). */
+  get leanAngle(): number {
+    return this.lean;
   }
 
   /** True while the shield is coming back (the wait is over and it is not full yet). */
@@ -161,16 +172,28 @@ export class Hexapod {
     this.legsFar.setPosition(px, py).setFrame(frame);
     this.legsNear.setPosition(px, py).setFrame(frame);
 
-    // Hull: lowered while planted, pressed 1 px onto the legs by recoil.
+    // Chassis lean: the hull rocks about the hip line while the legs keep walking underneath. A (backing up) rocks it
+    // nose-up, D (pushing forward) nose-down; planted legs level it out again. Driven by the key, not by the nudge
+    // speed, so it still leans when the nudge is already at the end of its range.
+    const leanWant = planted || this.latch > 0 ? 0 : clamp(inp.dir, -1, 1) * LEAN_MAX;
+    this.lean += (leanWant - this.lean) * Math.min(1, dt * LEAN_RATE);
+    if (Math.abs(this.lean) < 0.002 && leanWant === 0) this.lean = 0;
+    const lean = inp.snap ? Math.round(this.lean / LEAN_STEP) * LEAN_STEP : this.lean;
+    const sinL = Math.sin(lean);
+    const cosL = Math.cos(lean);
+
+    // Hull: lowered while planted, pressed 1 px onto the legs by recoil. The sprite shares the feet origin with the
+    // legs, so to rotate about the hip line the position is shifted to keep the pivot point where it was.
     this.kick = Math.max(0, this.kick - dt * 28);
     this.hullBump = this.latch > 0 && this.kick > 2 ? 1 : 0;
     const dy = this.hullDrop + this.hullBump;
-    this.hull.setPosition(px, py + dy).setFrame(this.latch >= 0.5 ? 1 : 0);
+    this.hull.setPosition(px - HULL_PIVOT * sinL, py + dy - HULL_PIVOT + HULL_PIVOT * cosL).setRotation(lean).setFrame(this.latch >= 0.5 ? 1 : 0);
 
-    // Aim: forward arc only. The turret rides on the hull. One angle, three ways to change it: the mouse points at a
-    // spot, the right stick sets the angle directly, keys / d-pad / left stick turn it at AIM_RATE.
-    const tx = this.x;
-    const ty = this.y - TURRET_Y + dy;
+    // Aim: forward arc only. The turret rides on the hull (and leans with it). One angle, three ways to change it: the
+    // mouse points at a spot, the right stick sets the angle directly, keys / d-pad / left stick turn it at AIM_RATE.
+    const mount = TURRET_Y - HULL_PIVOT;
+    const tx = this.x + mount * sinL;
+    const ty = this.y + dy - HULL_PIVOT - mount * cosL;
     const a = inp.aim;
     if (a.angle !== null) this.aimAngle = a.angle;
     else if (a.point) this.aimAngle = Math.atan2(a.point.y - ty, Math.max(a.point.x - tx, 1));

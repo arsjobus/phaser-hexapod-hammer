@@ -28,12 +28,16 @@ Upload the zip as "HTML", tick "This file will be played in the browser", set vi
     src/main.ts               game bootstrap + integer zoom
     src/config.ts             constants (timing derived from the beat map, AUDIO_OFFSET, difficulty knobs)
     src/types.ts              shared interfaces
-    src/scenes/               BootScene (loading, anims, font), MainScene (gameplay orchestration), CalibrationScene (audio offset)
+    src/scenes/               BootScene (loading, anims, font), StartScene (start menu), LevelSelectScene, CreditsScene, MainScene (gameplay
+                              orchestration), CalibrationScene (audio offset)
     src/entities/             Hexapod (layered rig: legs stay on the ground, only the hull moves), Enemy (sprite) +
-                              enemyBrain (state machine, no Phaser), EnemyShot (gunner bolts), Bullet, Boss (sprite) + bossBrain (beat-timed attacks, no Phaser)
-    src/data/                 bosses.ts (rigs, 6 mini-bosses, 10 bosses, attack scripts), enemies.ts (roster + stats), waves.ts (formation slots, waves), curriculum.ts (lessons: wave scripts,
+                              enemyBrain (state machine, no Phaser), EnemyShot (gunner bolts), Bullet, Boss (sprite, open plating, live effects) + bossBrain (beat-timed attacks, no Phaser),
+                              Convoy (the tiny people and vehicles trailing the hexapod, their speech bubbles)
+    src/data/                 bosses.ts (rigs, 6 mini-bosses, 10 bosses, attack scripts), enemies.ts (roster + stats), waves.ts (formation slots, waves), convoy.ts (vehicle kinds, cheer lines, per-level convoy
+                              checks), credits.ts (credits screen text), curriculum.ts (lessons: wave scripts,
                               tips, damage scale), levels.ts (10 levels built from lessons, gates, palettes),
                               beatmap.ts + beatmaps/*.json (what the track does and when)
+    src/systems/backdrop.ts   living menu background (parallax + the real hexapod walking + a convoy)    src/systems/menuInput.ts  M / P / pad X, Y on menu screens
     src/systems/progress.ts   unlocked levels (localStorage, never throws) + rank letters
     src/systems/waves.ts      WaveDirector: bar/beat-scheduled spawns from the wave script
     src/systems/scroll.ts     ScrollSystem: the one world scroll speed (backgrounds, ground, enemies)
@@ -47,6 +51,7 @@ Upload the zip as "HTML", tick "This file will be played in the browser", set vi
     src/systems/shieldFx.ts   shield dome rim + honeycomb ripples, shatter, recharge sweep
     src/systems/display.ts    pixel-perfect on/off (zoom, canvas filtering)    src/systems/gamepad.ts  controller mapping
     src/ui/Hud.ts             shield + hull bars, boss bar, cycle bar, kill/best counters, lesson badge, latch warning
+    src/ui/Menu.ts            button lists and grids: mouse / touch, keyboard and gamepad (start, level select, credits, result cards)
     src/ui/Coach.ts           one-line tips and toasts       src/ui/DebugOverlay.ts  F2 clock/latency overlay
     public/assets/            sprite sheets, backgrounds, font, audio (copied to dist/assets/)
     tools/gen_assets.py       draws every sprite sheet and the 3x5 pixel font
@@ -118,9 +123,10 @@ with the music. The numbers were also toned down in general: lower enemy hp, ram
 `src/data/levels.ts` defines 10 levels as data. A level is a list of lessons (`parts`, one cycle = 20 s each) from the
 curriculum, a mini-boss gate and a boss gate (the boss gate is always the last cycle), a damage multiplier (`dmgMul`,
 1.0 -> 1.2), an enemy hp multiplier (`hpMul`, 1.0 -> 1.3) and a backdrop palette (tints on sky, far, mid and ground).
-Flow: title card (LEFT / RIGHT browse the unlocked levels) -> waves -> mini-boss gate -> waves -> boss gate -> the
-barrage that opens the next cycle finishes the level -> results (kills, hull %, rank S/A/B/C) -> the next level
-unlocks (`hexapod_unlocked` in localStorage). Arc: 1-2 tutorial, 3-5 pressure, 6-8 escalation, 9-10 finale. A gate
+Flow: start menu -> level select (a grid of cards, locked ones dimmed) -> waves -> mini-boss gate -> waves -> boss gate -> the
+barrage that opens the next cycle finishes the level -> results card with buttons (NEXT LEVEL, LEVEL SELECT, MAIN MENU;
+RETRY instead of NEXT LEVEL after a defeat) -> the next level unlocks (`hexapod_unlocked` in localStorage). Once the boss is down
+nothing new spawns: the final barrage only mows down whoever is still on the field. Arc: 1-2 tutorial, 3-5 pressure, 6-8 escalation, 9-10 finale. A gate
 takes over its cycle with an elite wave script and a banner; it hits no harder than the lesson it replaces. Each `Gate` names its
 mini-boss / boss (`boss`, optional palette `tint`). `validateLevels()` runs at start-up and
 fails loudly on an unknown lesson/wave/track, a missing boss gate, or text the pixel font cannot draw.
@@ -134,20 +140,52 @@ The turret has one angle: the mouse points it, UP/DOWN (or d-pad / left stick) t
 sets it; the last device used wins. P (gamepad Y) toggles pixel-perfect: ON is integer zoom, crisp canvas and
 whole-pixel drawing, OFF fits the window with smooth filtering and sub-pixel motion (remembered in localStorage).
 
+## Menus (Phase 7.5)
+`StartScene` (the first screen after loading) has START / CONTINUE, LEVEL SELECT, PIXEL PERFECT, SOUND, CALIBRATE AUDIO and
+CREDITS. `LevelSelectScene` shows the ten levels as cards (name, locked state) with the selected level's palette, convoy and
+details previewed behind it. `CreditsScene` (text in `src/data/credits.ts`) has a BACK button to the start scene. Every
+button list is a `ui/Menu.ts`: click / tap, arrows or WASD + ENTER / SPACE (ESC goes back), or d-pad / left stick + A
+(B goes back); movement is geometric so the same class drives lists and grids. The level starts as soon as it loads; if
+the browser still has audio locked (a pad press cannot unlock it) a small card waits for a click or key first. In a level
+ESC returns to the level select and R restarts. The old LEFT / RIGHT picker on the title card is gone.
+
+## Escort and the convoy (Phase 7.5)
+**Design pillar: the hexapod keeps people safe when they have to move.** It is not only a gun, it walks point. A group of
+tiny people trails behind it, and on escort missions military vehicles (ambulances, troop trucks, jeeps) as well; every
+enemy has to get past the hexapod to reach them, and enemies never pass behind it. Each level lists its convoy in
+`levels.ts` (`convoy: { people, vehicles }`; levels 2, 3, 4, 6, 7, 9 and 10 are escort missions with vehicles, the level
+select says so). `entities/Convoy.ts`: the group follows the hexapod's A / D nudges with a lag, walks while the world
+scrolls, halts and huddles while the hexapod is planted for the barrage, ducks and cries out when the shield breaks, and
+cheers with speech bubbles (`CHEERS` in `data/convoy.ts`): now and then, on a kill (rate limited), when the barrage opens
+up, on a mini-boss or boss going down, and at the level clear. Nothing in the convoy can be hurt (yet): it is there so the
+player has something to protect. Ideas to build on: enemies that try to slip past, convoy health, rescue pick-ups.
+
+## Chassis lean (Phase 7.5)
+Holding A (backing up) rocks the hull nose-up, holding D (pushing forward) rocks it nose-down (`LEAN_MAX`, about 6
+degrees, eased at `LEAN_RATE`). Only the hull leans, pivoting on the hip line (`HULL_PIVOT`), and the turret rides on it;
+the legs stay on the ground and keep walking. Planting levels the hull. In pixel-perfect mode the angle snaps to
+`LEAN_STEP` so the sprite does not shimmer.
+
 ## Bosses (Phase 7)
 `src/data/bosses.ts`: 3 big and 3 small rigs, 6 mini-bosses (shared across levels with their own title and palette swap
 in `levels.ts`) and 10 bosses. A boss runs an attack script keyed to bars and beats of the 12-bar cycle: each attack
-blinks for the beat before and strikes on its beat (`aimed` burst, `fan`, `summon`, `lunge`); below half health it
+blinks for the beat before (a charge ball grows at the muzzle) and strikes on its beat (`aimed` burst, `fan`, `summon`, `lunge`); below half health it
 switches to its `enraged` script. Its plating is ARMORED while the hexapod walks and EXPOSED during the latch and the
 barrage (full damage): survive the advance, latch, and let the guns open it up. A mini-boss retreats when the next
-barrage ends; the level boss stays until it is dead and the next barrage finishes the level. `systems/feed.ts` keeps
+barrage ends; the level boss stays until it is dead and the next barrage finishes the level. Phase 7.5 redrew all six rigs (the minis are drawn by the same code at a smaller scale, not shrunk): IK legs
+with pistons and glowing knees, spinning road wheels and scrolling track links, flapping ribbed wings, flickering exhaust, and a
+second set of OPEN frames (roof plates flare, core trench glows) that plays while the plating is exposed. Live effects live in
+`Boss.effects`: steam and sparks as the plating opens, foot / tread dust, exhaust smoke or thruster embers, sparks off the open
+core, black smoke below half health, a pulsing red glow when enraged, and a recoil kick on every shot. `systems/feed.ts` keeps
 fodder coming (empty advance, latch top-up, through the barrage) so the player never sits with nothing to shoot.
 
 ## Art
 `tools/gen_assets.py` draws every sprite sheet and the 3x5 pixel font from scratch (no third-party
 art/fonts). Edit it, run `npm run assets` (needs `pip install pillow`), refresh. Sheets: hexapod legs
 (`hexapod_far` / `hexapod_near`, 72x48: 0-11 walk, 12 idle, 13-16 latch steps), `hexapod_hull` (0 normal,
-1 latched), turret (36x14), flash, enemies (crawler, drone, swooper, gunner, heavy), bolt, explosion + bullets/backgrounds. The walk cycle constants
+1 latched), turret (36x14), flash, enemies (crawler, drone, swooper, gunner, heavy), bolt, explosion + bullets/backgrounds, the
+bosses (`boss_*` / `mini_*`: N closed frames then N open frames) and the convoy (`convoy_people`: 0-5 walk, 6 stand, 7 and 9 cheer, 8 duck;
+`convoy_ambulance` / `_truck` / `_jeep`, 4 frames of rolling wheels). Boss and convoy art uses no random numbers, so editing it never changes the other textures. The walk cycle constants
 (`STRIDE`, `STANCE`, `WALK_FRAMES`) must match `WALK_CYCLE_PX` / `WALK_FRAMES` in `src/config.ts`.
 
 ## Music

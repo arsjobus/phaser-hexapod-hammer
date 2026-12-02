@@ -273,82 +273,352 @@ def heavy(k):
     return im
 
 
-# ---------------------------------------------------------------- bosses (Phase 7)
+# ---------------------------------------------------------------- bosses (Phase 7, redrawn in Phase 7.5)
 # Drawn in light plate colours so the game can palette-swap them with a multiply tint (data/bosses.ts). All face
-# RIGHT (the game flips them). Big rigs: strider 64x52 (feet on row 51), hunter 60x36 (flyer), bulwark 64x36 (feet
-# on row 35). The mini rigs are the same drawings shrunk with nearest-neighbour, so they stay crisp.
+# RIGHT (the game flips them). Every rig has two sets of frames in one sheet: frames 0..N-1 are CLOSED (armoured,
+# the hexapod is walking), frames N..2N-1 are OPEN (the plating is flared and the core glows: latch / barrage), the
+# same trick as the player's latched hull. Big rigs: strider 64x52 (feet on row 51), hunter 60x36 (flyer), bulwark
+# 64x36 (feet on row 35). The mini rigs are drawn by the SAME code at a smaller scale: every polygon, line and
+# outline is re-rasterised at the small size (not nearest-neighbour shrunk), so they keep crisp 1 px outlines.
+# No random numbers are used here, so adding or changing a boss never shifts the other textures.
 PL, PL2, PL3 = C(214, 198, 222), C(160, 142, 182), C(104, 88, 130)   # plate light / mid / dark
+HZ = C(255, 205, 60)                                                  # hazard stripe yellow
 
 
-def strider(k):
-    """64x52 four-legged striding walker: slab torso, big shoulder cannon, glowing back reactor (4 frames)."""
-    im, d = new(64, 52)
-    ph = k * 2 * math.pi / 4
+def sz(v, s):
+    """Scaled frame size, rounding .5 UP (Python's round() goes to even, which gave 32 not 33 for the mini strider)."""
+    return int(v * s + 0.5)
 
-    def leg(hx, phase, col):
-        fx = hx + 5 * math.cos(phase)
-        fy = 51 - 4 * max(0, math.sin(phase))
-        kx = hx - 5 + (fx - hx) * 0.3
-        d.line([(hx, 30), (round(kx), 40)], fill=col, width=5)
-        d.line([(round(kx), 40), (round(fx), round(fy) - 3)], fill=col, width=5)
-        d.rectangle([round(fx) - 6, round(fy) - 3, round(fx) + 6, round(fy)], fill=S3, outline=K)
-        pt(d, round(kx), 40, O1)                                                # knee glow
-    leg(18, ph + math.pi, PL3); leg(42, ph, PL3)                                # far legs
-    d.polygon([(6, 14), (50, 14), (58, 21), (58, 34), (5, 34), (3, 22)], fill=PL2, outline=K)   # torso
-    d.rectangle([9, 15, 48, 19], fill=PL)                                       # top armour
-    d.line([(9, 15), (48, 15)], fill=WH)
-    d.rectangle([0, 17, 9, 30], fill=S1, outline=K)                             # back reactor housing
-    d.rectangle([2, 19, 7, 28], fill=O2); d.rectangle([3, 21, 6, 26], fill=O1); pt(d, 4, 23, Y1)
-    d.polygon([(40, 5), (54, 5), (60, 14), (38, 14)], fill=PL, outline=K)       # head
-    d.rectangle([47, 8, 59, 11], fill=K); d.rectangle([50, 9, 59, 10], fill=R1); pt(d, 58, 9, Y1)   # visor
-    d.rectangle([34, 8, 44, 18], fill=PL, outline=K)                            # shoulder pauldron
-    for x in (36, 40): pt(d, x, 10, O1)
-    d.rectangle([48, 22, 63, 27], fill=S3, outline=K)                           # shoulder cannon
-    d.rectangle([58, 23, 63, 26], fill=S1); pt(d, 63, 24, R1); pt(d, 63, 25, R1)
-    for x in (12, 18, 24): d.line([(x, 25), (x, 31)], fill=O2); pt(d, x, 25, O1)   # belly vents
-    d.line([(14, 5), (17, 14)], fill=S3); d.line([(22, 3), (24, 14)], fill=S3)  # roof spikes
-    leg(26, ph + math.pi, PL2); leg(50, ph, PL2)                                # near legs
+
+class Pen:
+    """Draws in the 'big' coordinate system and re-rasterises at scale s (inclusive pixel coordinates, 1 px outlines)."""
+
+    def __init__(self, d, s):
+        self.d, self.s = d, s
+
+    def _a(self, v):
+        return round(v * self.s)
+
+    def _b(self, v):
+        return round((v + 1) * self.s) - 1
+
+    def rect(self, x0, y0, x1, y1, fill=None, outline=None):
+        l, t, r, b = self._a(x0), self._a(y0), self._b(x1), self._b(y1)
+        self.d.rectangle([l, t, max(l, r), max(t, b)], fill=fill, outline=outline)
+
+    def poly(self, pts, fill=None, outline=None):
+        self.d.polygon([(self._a(x), self._a(y)) for x, y in pts], fill=fill, outline=outline)
+
+    def line(self, pts, fill, w=1):
+        self.d.line([(self._a(x), self._a(y)) for x, y in pts], fill=fill, width=max(1, round(w * self.s)))
+
+    def pt(self, x, y, c):
+        self.d.point((self._a(x), self._a(y)), fill=c)
+
+    def ellipse(self, x0, y0, x1, y1, fill=None, outline=None):
+        self.d.ellipse([self._a(x0), self._a(y0), max(self._a(x0) + 1, self._b(x1)), max(self._a(y0) + 1, self._b(y1))], fill=fill, outline=outline)
+
+    def pie(self, x0, y0, x1, y1, a0, a1, fill=None, outline=None):
+        self.d.pieslice([self._a(x0), self._a(y0), self._b(x1), self._b(y1)], a0, a1, fill=fill, outline=outline)
+
+
+def boss_leg(p, hip, foot, near, l1=13.0, l2=18.0):
+    """Two-bone reverse-knee leg: outlined thigh and shin, hydraulic piston, glowing knee, anchored foot pad."""
+    col, dark = (PL2, PL3) if near else (PL3, S1)
+    kx, ky = knee_of(hip, foot, -1)
+    hx, hy = hip
+    kx, ky, fx, fy = round(kx), round(ky), round(foot[0]), round(foot[1])
+    for w, c in ((7, K), (5, col)):                                              # outline pass, then fill pass
+        p.line([(hx, hy), (kx, ky)], c, w)
+        p.line([(kx, ky), (fx, fy - 3)], c, w)
+    p.line([(hx + 1, hy + 2), (kx + 1, ky)], dark)                               # shading edge
+    p.line([(kx + 2, ky + 1), (fx + 2, fy - 4)], S3 if near else S2)             # hydraulic piston rod
+    p.rect(kx - 2, ky - 2, kx + 2, ky + 2, fill=dark, outline=K)                  # knee cap
+    p.pt(kx, ky, O1 if near else O2); p.pt(kx + 1, ky, Y1 if near else O1)
+    p.rect(hx - 3, hy - 3, hx + 3, hy + 1, fill=dark, outline=K)                  # hip joint
+    p.rect(fx - 6, fy - 3, fx + 6, fy, fill=S3 if near else S2, outline=K)        # foot pad
+    p.line([(fx - 5, fy - 2), (fx + 5, fy - 2)], S4 if near else S3)
+    p.pt(fx + 6, fy - 1, O2); p.pt(fx - 6, fy - 1, O2)                            # toe lights
+
+
+def stride_foot(hx, u, stride=7, base=5, lift=8):
+    """Foot target for walk phase u in 0..1: constant-speed stance on the ground, arced swing through the air."""
+    if u < STANCE:
+        return hx + base + stride - 2 * stride * (u / STANCE), 51
+    s = (u - STANCE) / (1 - STANCE)
+    e = s * s * (3 - 2 * s)
+    return hx + base - stride + 2 * stride * e, 51 - lift * math.sin(math.pi * s)
+
+
+def rig_sheet(fn, n, s):
+    return [fn(k, False, s, n) for k in range(n)] + [fn(k, True, s, n) for k in range(n)]
+
+
+def strider(k, open_=False, s=1.0, n=8):
+    """64x52 four-legged striding walker: IK legs, bobbing slab torso, layered armour, pauldron, shoulder cannon,
+    finned back reactor with a flickering exhaust, blinking antenna. OPEN: the roof plates lift and the core glows."""
+    im, d = new(sz(64, s), sz(52, s))
+    p = Pen(d, s)
+    u = k / n
+    bob = 1 if math.sin(4 * math.pi * u + 0.6) > 0.35 else 0
+    hy = 31 + bob
+    for hx, off in ((16, 0.0), (40, 0.5)):                                       # far legs
+        boss_leg(p, (hx, hy), stride_foot(hx, (u + off) % 1), False)
+    dy = bob
+    # back reactor: housing, cooling fins, nozzles with a flicker that changes every frame
+    p.rect(0, 17 + dy, 9, 31 + dy, fill=S1, outline=K)
+    for y in (19, 22, 25, 28):
+        p.line([(1, y + dy), (8, y + dy)], S2)
+    flick = (O1, Y1, O2, Y1)[k % 4]
+    p.rect(2, 20 + dy, 7, 29 + dy, fill=O2); p.rect(3, 22 + dy, 6, 27 + dy, fill=flick); p.pt(4, 24 + dy, WH)
+    if open_:
+        p.rect(0, 20 + dy, 1, 27 + dy, fill=Y1)                                  # nozzle flare
+    # torso, layered: belly plate, main body, roof plates, side skirt
+    p.poly([(6, 14 + dy), (50, 14 + dy), (58, 21 + dy), (58, 34 + dy), (5, 34 + dy), (3, 22 + dy)], fill=PL2, outline=K)
+    p.rect(6, 30 + dy, 56, 33 + dy, fill=PL3)                                    # belly shadow plate
+    p.line([(7, 30 + dy), (55, 30 + dy)], S3)
+    for x in (12, 18, 24, 30):                                                   # side vents
+        p.line([(x, 25 + dy), (x, 29 + dy)], O2 if not open_ else Y1); p.pt(x, 25 + dy, O1)
+    for x in (10, 20, 30, 40, 48):                                               # rivets
+        p.pt(x, 33 + dy, S4)
+    if open_:
+        p.rect(11, 15 + dy, 44, 21 + dy, fill=O2, outline=K)                     # exposed core trench
+        p.rect(13, 17 + dy, 42, 19 + dy, fill=O1); p.line([(14, 18 + dy), (41, 18 + dy)], WH)
+        p.poly([(8, 14 + dy), (30, 8 + dy), (32, 14 + dy)], fill=PL, outline=K)  # roof plate hinged up (rear)
+        p.poly([(46, 14 + dy), (40, 8 + dy), (34, 14 + dy)], fill=PL, outline=K) # roof plate hinged up (front)
+        p.line([(10, 13 + dy), (30, 9 + dy)], WH)
+    else:
+        p.rect(9, 15 + dy, 48, 19 + dy, fill=PL); p.line([(9, 15 + dy), (48, 15 + dy)], WH)
+        p.line([(9, 19 + dy), (48, 19 + dy)], PL3)
+        for x in (19, 29, 39):                                                   # plate seams
+            p.line([(x, 15 + dy), (x, 19 + dy)], PL3)
+        p.rect(14, 21 + dy, 42, 22 + dy, fill=O2)                                # sealed core strip
+    # head: wedge with brow, jaw and a slit visor
+    p.poly([(40, 5 + dy), (54, 5 + dy), (61, 14 + dy), (38, 14 + dy)], fill=PL, outline=K)
+    p.line([(41, 6 + dy), (53, 6 + dy)], WH)
+    p.rect(46, 8 + dy, 60, 11 + dy, fill=K); p.rect(49, 9 + dy, 60, 10 + dy, fill=R1 if not open_ else Y1); p.pt(58, 9 + dy, Y1); p.pt(59, 9 + dy, WH)
+    p.rect(44, 12 + dy, 58, 13 + dy, fill=PL3)                                   # jaw
+    # shoulder pauldron with hazard stripes and studs
+    p.rect(34, 8 + dy - (2 if open_ else 0), 44, 18 + dy, fill=PL, outline=K)
+    for i in range(3):
+        p.line([(35 + i * 3, 17 + dy), (37 + i * 3, 13 + dy)], HZ if i % 2 == 0 else K)
+    p.pt(36, 10 + dy, O1); p.pt(40, 10 + dy, O1)
+    # shoulder cannon: shroud, cooling fins, barrel, muzzle brake (tip stays at x 63, y 24 for the game's muzzle offset)
+    heat = (O2, O1)[k % 2] if open_ else S3
+    p.rect(46, 22 + dy, 63, 27 + dy, fill=S3, outline=K)
+    p.rect(48, 23 + dy, 57, 25 + dy, fill=heat)
+    for x in (50, 53, 56):
+        p.line([(x, 22 + dy), (x, 27 + dy)], S1)
+    p.rect(58, 22 + dy, 63, 27 + dy, fill=S1, outline=K); p.pt(63, 24 + dy, R1); p.pt(63, 25 + dy, R1); p.pt(62, 24 + dy, Y1)
+    p.line([(14, 5 + dy), (17, 14 + dy)], S3); p.line([(22, 3 + dy), (24, 14 + dy)], S3)     # roof spikes
+    p.line([(30, 4 + dy), (30, 0 + dy)], S3); p.pt(30, 0 + dy, R1 if k % 4 < 2 else S1)       # antenna, blinking
+    for hx, off in ((26, 0.5), (50, 0.0)):                                       # near legs
+        boss_leg(p, (hx, hy), stride_foot(hx, (u + off) % 1), True)
     return im
 
 
-def hunter(k):
-    """60x36 flyer: manta hull, flapping wings, belly cannon, red visor (3 frames)."""
-    im, d = new(60, 36)
-    wy = [0, 5, 11][k]
-    d.polygon([(26, 14), (8, wy + 2), (36, 14)], fill=PL3, outline=K)           # far wing
-    d.polygon([(4, 19), (18, 10), (46, 10), (58, 20), (46, 29), (16, 29)], fill=PL2, outline=K)   # hull
-    d.polygon([(18, 10), (46, 10), (52, 16), (12, 16)], fill=PL)                # top plating
-    d.line([(18, 10), (46, 10)], fill=WH)
-    d.rectangle([40, 14, 54, 19], fill=K); d.rectangle([44, 15, 54, 18], fill=R1); pt(d, 52, 15, Y1)   # visor
-    d.rectangle([40, 24, 59, 28], fill=S3, outline=K); d.rectangle([55, 25, 59, 27], fill=S1); pt(d, 59, 26, R1)   # belly cannon
-    d.rectangle([0, 17, 6, 25], fill=S1, outline=K); d.rectangle([0, 19, 3, 23], fill=O1); pt(d, 1, 21, Y1)    # thruster
-    for x in (14, 20, 26): d.line([(x, 22), (x, 26)], fill=O2); pt(d, x, 22, O1)
-    d.polygon([(30, 20), (14, 34 - wy), (40, 21)], fill=PL2, outline=K)         # near wing
+def hunter(k, open_=False, s=1.0, n=6):
+    """60x36 flyer: manta hull with flapping, ribbed wings, belly cannon, twin thrusters with flicker, red visor.
+    OPEN: the dorsal plates lift and the core glows."""
+    im, d = new(sz(60, s), sz(36, s))
+    p = Pen(d, s)
+    a = 2 * math.pi * k / n
+    wy = round(5.5 + 5.5 * math.sin(a))                                           # wing tip height 0..11
+    hov = round(math.sin(a) * 1.0)                                                # the hull bobs against the beat of the wings
+    p.poly([(26, 14 + hov), (8, wy + 2), (36, 14 + hov)], fill=PL3, outline=K)    # far wing
+    p.line([(26, 14 + hov), (11, wy + 3)], PL2); p.line([(30, 14 + hov), (16, wy + 4)], PL2)    # wing ribs
+    # thrusters (flame shape changes every frame)
+    for ty in (17, 22):
+        p.rect(0, ty + hov, 6, ty + 3 + hov, fill=S1, outline=K)
+        fl = (O1, Y1, O1, O2, Y1, O1)[k % 6]
+        p.rect(0, ty + 1 + hov, 2 + (k % 3), ty + 2 + hov, fill=fl)
+    p.poly([(4, 19 + hov), (18, 10 + hov), (46, 10 + hov), (58, 20 + hov), (46, 29 + hov), (16, 29 + hov)], fill=PL2, outline=K)   # hull
+    p.poly([(16, 29 + hov), (46, 29 + hov), (40, 33 + hov), (22, 33 + hov)], fill=PL3, outline=K)                                 # keel
+    if open_:
+        p.poly([(18, 10 + hov), (46, 10 + hov), (42, 14 + hov), (22, 14 + hov)], fill=O2, outline=K)                              # core trench
+        p.line([(24, 12 + hov), (40, 12 + hov)], Y1); p.line([(28, 12 + hov), (36, 12 + hov)], WH)
+        p.poly([(18, 10 + hov), (30, 3 + hov), (32, 10 + hov)], fill=PL, outline=K)                                                # plate lifted
+        p.poly([(46, 10 + hov), (36, 4 + hov), (33, 10 + hov)], fill=PL, outline=K)
+    else:
+        p.poly([(18, 10 + hov), (46, 10 + hov), (52, 16 + hov), (12, 16 + hov)], fill=PL)
+        p.line([(18, 10 + hov), (46, 10 + hov)], WH)
+        for x in (24, 31, 38):
+            p.line([(x, 10 + hov), (x - 2, 16 + hov)], PL3)
+    p.rect(40, 14 + hov, 54, 19 + hov, fill=K); p.rect(44, 15 + hov, 54, 18 + hov, fill=R1 if not open_ else Y1); p.pt(52, 15 + hov, Y1); p.pt(53, 16 + hov, WH)
+    for x in (14, 20, 26):                                                         # belly vents
+        p.line([(x, 22 + hov), (x, 26 + hov)], O2 if not open_ else Y1); p.pt(x, 22 + hov, O1)
+    p.rect(40, 24 + hov, 59, 28 + hov, fill=S3, outline=K)                         # belly cannon (tip x 59, y 26)
+    p.rect(42, 25 + hov, 52, 27 + hov, fill=(O1 if k % 2 else O2) if open_ else S2)
+    p.rect(55, 25 + hov, 59, 27 + hov, fill=S1); p.pt(59, 26 + hov, R1)
+    p.line([(30, 10 + hov), (30, 5 + hov)], S3); p.pt(30, 5 + hov, R1 if k % 3 == 0 else S1)    # antenna
+    p.poly([(24, 20 + hov), (8, 35 - wy), (46, 22 + hov)], fill=PL2, outline=K)       # near wing
+    p.line([(26, 21 + hov), (12, 34 - wy)], PL); p.line([(32, 21 + hov), (20, 33 - wy)], PL); p.line([(38, 22 + hov), (30, 32 - wy)], PL)
     return im
 
 
-def bulwark(k):
-    """64x36 armoured tread tank: skirted hull, turret dome, long cannon (3 frames of rolling treads)."""
-    im, d = new(64, 36)
-    d.rounded_rectangle([2, 25, 61, 35], radius=5, fill=S1, outline=K)          # tread base
-    for i in range(9):
-        x = 6 + i * 6.5 - (k * 2.2)
-        if 4 <= x <= 59:
-            d.ellipse([x - 2, 28, x + 2, 32], fill=S3, outline=K)
-    d.polygon([(5, 12), (52, 12), (60, 18), (60, 27), (3, 27), (2, 18)], fill=PL2, outline=K)   # hull
-    d.rectangle([8, 13, 50, 16], fill=PL); d.line([(8, 13), (50, 13)], fill=WH)
-    d.rectangle([5, 20, 58, 23], fill=PL3)                                      # side skirt
-    for x in (10, 20, 30, 40, 50): pt(d, x, 21, O1)                             # rivets
-    d.pieslice([20, 0, 46, 26], 180, 360, fill=PL, outline=K)                   # turret dome
-    d.rectangle([29, 5, 36, 8], fill=K); d.rectangle([30, 6, 36, 7], fill=R1)   # sensor slit
-    d.rectangle([40, 20 - 14, 63, 20 - 9], fill=S3, outline=K)                  # cannon (tip at x 63, y 8)
-    d.rectangle([58, 7, 63, 10], fill=S1); pt(d, 63, 8, R1); pt(d, 63, 9, R1)
-    d.rectangle([0, 14, 5, 22], fill=S1, outline=K); pt(d, 2, 17, O1); pt(d, 2, 19, O2)   # exhaust
+def bulwark(k, open_=False, s=1.0, n=6):
+    """64x36 armoured tread tank: links that scroll, spoked road wheels that spin, skirted hull with rivets, turret
+    dome with a scanning sensor, long cannon with a muzzle brake. OPEN: the skirts drop, the hatches pop and the core glows."""
+    im, d = new(sz(64, s), sz(36, s))
+    p = Pen(d, s)
+    sink = 1 if k % 3 == 1 else 0                                                  # the hull rocks over the treads
+    p.rect(2, 25, 61, 35, fill=S1, outline=K)                                      # tread base
+    p.rect(3, 26, 60, 26, fill=S2); p.rect(3, 34, 60, 34, fill=S2)                 # tread rails
+    for i in range(-1, 11):                                                        # track links scroll one link pitch per loop
+        x = i * 6 - round(k * 6 / n) + 4                                           # one link pitch per loop, whatever the frame count
+        if 3 <= x <= 60:
+            p.line([(x, 26), (x, 27)], S4); p.line([(x, 33), (x, 34)], S4)
+    for i in range(7):                                                             # spoked road wheels
+        cx = 8 + i * 8
+        p.ellipse(cx - 3, 28, cx + 3, 33, fill=S3, outline=K)
+        ang = 2 * math.pi * k / n + i
+        sx, sy = round(2.2 * math.cos(ang)), round(2.2 * math.sin(ang))
+        p.line([(cx - sx, 30.5 - sy * 0.8), (cx + sx, 30.5 + sy * 0.8)], K); p.pt(cx, 30, O2)
+    p.poly([(5, 12 + sink), (52, 12 + sink), (60, 18 + sink), (60, 27), (3, 27), (2, 18 + sink)], fill=PL2, outline=K)   # hull
+    p.rect(8, 13 + sink, 50, 16 + sink, fill=PL); p.line([(8, 13 + sink), (50, 13 + sink)], WH)
+    drop = 2 if open_ else 0
+    p.rect(5, 20 + sink, 58, 23 + sink + drop, fill=PL3, outline=K if open_ else None)   # side skirt (drops when open)
+    for x in (10, 20, 30, 40, 50):
+        p.pt(x, 21 + sink, O1); p.pt(x, 19 + sink, S4)                              # rivets
+    if open_:
+        for x in range(8, 50, 9):                                                  # glowing grille on the skirt gap
+            p.line([(x, 24 + sink), (x + 5, 24 + sink)], Y1)
+    for i in range(3):                                                             # hazard stripes on the nose
+        p.line([(53 + i * 2, 26), (55 + i * 2, 20 + sink)], HZ if i % 2 == 0 else K)
+    p.pie(20, 0 + sink, 46, 26 + sink, 180, 360, fill=PL, outline=K)               # turret dome
+    p.line([(23, 6 + sink), (43, 6 + sink)], WH); p.line([(22, 12 + sink), (44, 12 + sink)], PL3)
+    scan = 30 + round(4 * math.sin(2 * math.pi * k / n))                            # the sensor eye sweeps along its slit
+    p.rect(28, 5 + sink, 38, 8 + sink, fill=K)
+    p.rect(scan - 1, 6 + sink, scan + 2, 7 + sink, fill=R1 if not open_ else Y1); p.pt(scan + 1, 6 + sink, WH)
+    if open_:
+        p.poly([(24, 1 + sink), (31, -3 + sink + 3), (33, 4 + sink)], fill=PL, outline=K)   # hatch popped up
+        p.rect(30, 13 + sink, 38, 15 + sink, fill=O1); p.line([(31, 14 + sink), (37, 14 + sink)], WH)
+    p.rect(40, 6, 63, 11, fill=S3, outline=K)                                      # cannon (tip x 63, y 8)
+    p.rect(42, 7, 54, 9, fill=O1 if open_ else S2)
+    for x in (47, 52):
+        p.line([(x, 6), (x, 11)], S1)
+    p.rect(58, 6, 63, 11, fill=S1, outline=K); p.pt(63, 8, R1); p.pt(63, 9, R1)
+    p.rect(0, 14 + sink, 5, 22 + sink, fill=S1, outline=K); p.pt(2, 17 + sink, O1); p.pt(2, 19 + sink, O2)    # exhaust
+    if open_ or k % 2 == 0:
+        p.pt(0, 17 + sink, Y1)
+    p.line([(46, 12 + sink), (46, 8 + sink)], S3); p.pt(46, 7 + sink, R1 if k % 3 == 0 else S1)              # aerial
     return im
 
 
-def shrink(frames, w, h):
-    return [f.resize((w, h), Image.NEAREST) for f in frames]
+# ---------------------------------------------------------------- convoy (Phase 7.5): the people the hexapod protects
+# Tiny people (8x12, feet on row 11) in pale clothes so the game can tint every one differently. Frames: 0-5 walk,
+# 6 stand, 7 cheer (both arms up, off the ground), 8 duck (hands over the head).
+def person(kind, i):
+    im, d = new(8, 12)
+    skin, hair, cloth, dark = C(238, 196, 160), C(70, 50, 44), C(228, 228, 232), C(150, 154, 170)
+    if kind == "walk":
+        ph = 2 * math.pi * i / 6
+        bob = 1 if math.sin(2 * ph) > 0.2 else 0
+        sw = round(1.6 * math.sin(ph))
+    elif kind == "cheer":
+        bob, sw = (0 if i == 0 else 1), 0
+    else:
+        bob, sw = 0, 0
+    top = 1 + bob
+    if kind == "duck":
+        top += 2
+    # legs
+    if kind == "walk":
+        pt(d, 3 + sw, 10, dark); pt(d, 3 + sw, 11, K); pt(d, 4 - sw, 10, cloth); pt(d, 4 - sw, 11, K)
+        d.rectangle([3, top + 5, 4, 9], fill=dark)
+    elif kind == "cheer":
+        d.rectangle([3, top + 5, 4, 10 - bob], fill=dark); pt(d, 3, 11 - bob, K); pt(d, 4, 11 - bob, K)
+    elif kind == "duck":
+        d.rectangle([2, top + 5, 5, 10], fill=dark); pt(d, 2, 11, K); pt(d, 5, 11, K)
+    else:
+        d.rectangle([3, top + 5, 4, 10], fill=dark); pt(d, 3, 11, K); pt(d, 4, 11, K)
+    # torso + head
+    d.rectangle([2, top + 2, 5, top + 5], fill=cloth, outline=None)
+    d.rectangle([2, top + 5, 5, top + 5], fill=dark)
+    d.rectangle([3, top - 1, 4, top + 1], fill=skin); pt(d, 3, top - 1, hair); pt(d, 4, top - 1, hair); pt(d, 2, top, hair)
+    # arms
+    if kind == "cheer":
+        pt(d, 1, top + 1, skin); pt(d, 1, top, skin); pt(d, 1, top - 1, skin)
+        pt(d, 6, top + 1, skin); pt(d, 6, top, skin); pt(d, 6, top - 1, skin)
+    elif kind == "duck":
+        pt(d, 2, top, skin); pt(d, 5, top, skin); pt(d, 2, top - 1, skin); pt(d, 5, top - 1, skin)
+    else:
+        pt(d, 1, top + 3, skin); pt(d, 6, top + 3, skin)
+        if kind == "walk":
+            pt(d, 1, top + 3 - (sw > 0), skin); pt(d, 6, top + 3 + (sw > 0), skin)
+    return im
+
+
+def wheel(d, cx, cy, r, k, spin=True):
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=K)
+    d.ellipse([cx - r + 1, cy - r + 1, cx + r - 1, cy + r - 1], fill=S2)
+    a = math.pi * k / 4 if spin else 0
+    sx, sy = round((r - 1) * math.cos(a)), round((r - 1) * math.sin(a))
+    d.line([(cx - sx, cy - sy), (cx + sx, cy + sy)], fill=S4)
+    pt(d, cx, cy, O2)
+
+
+OLIVE, OLIVE2, OLIVE3 = C(112, 128, 88), C(84, 98, 66), C(58, 70, 48)
+RED_CROSS = C(236, 52, 60)
+
+
+def ambulance(k):
+    """30x16 military ambulance facing right: olive body, white panel with a red cross, flashing roof light, wheels that roll."""
+    im, d = new(30, 16)
+    bob = 1 if k % 2 else 0
+    d.rectangle([1, 4 + bob, 20, 12 + bob], fill=OLIVE, outline=K)               # box body
+    d.rectangle([2, 5 + bob, 19, 5 + bob], fill=OLIVE2 if False else C(150, 168, 120))
+    d.rectangle([21, 7 + bob, 28, 12 + bob], fill=OLIVE2, outline=K)             # cab
+    d.polygon([(21, 7 + bob), (24, 4 + bob), (27, 7 + bob)], fill=OLIVE2, outline=K)
+    d.rectangle([24, 5 + bob, 26, 7 + bob], fill=C(150, 214, 240)); pt(d, 24, 5 + bob, WH)   # windscreen
+    d.rectangle([6, 6 + bob, 15, 11 + bob], fill=WH, outline=K)                  # white medical panel
+    d.rectangle([10, 7 + bob, 11, 10 + bob], fill=RED_CROSS); d.rectangle([8, 8 + bob, 13, 9 + bob], fill=RED_CROSS)
+    d.rectangle([1, 12 + bob, 28, 12 + bob], fill=OLIVE3)
+    pt(d, 28, 9 + bob, Y1); pt(d, 28, 10 + bob, Y1)                              # headlight
+    d.rectangle([9, 2 + bob, 12, 3 + bob], fill=S2, outline=K)                   # roof light housing
+    pt(d, 10, 2 + bob, R1 if k % 4 < 2 else C(80, 120, 255)); pt(d, 11, 2 + bob, R1 if k % 4 >= 2 else C(80, 120, 255))
+    wheel(d, 6, 13, 2, k); wheel(d, 24, 13, 2, k)
+    return im
+
+
+def truck(k):
+    """34x18 covered troop truck: canvas tarp, cab with a star, big wheels."""
+    im, d = new(34, 18)
+    bob = 1 if k % 2 else 0
+    d.polygon([(1, 12 + bob), (1, 5 + bob), (4, 2 + bob), (21, 2 + bob), (23, 5 + bob), (23, 12 + bob)], fill=C(150, 156, 112), outline=K)   # tarp
+    for x in (6, 11, 16):
+        d.line([(x, 3 + bob), (x, 11 + bob)], fill=C(120, 126, 88))
+    d.line([(3, 4 + bob), (20, 4 + bob)], fill=C(190, 196, 150))
+    d.rectangle([24, 6 + bob, 32, 13 + bob], fill=OLIVE, outline=K)              # cab
+    d.polygon([(24, 6 + bob), (27, 3 + bob), (31, 6 + bob)], fill=OLIVE2, outline=K)
+    d.rectangle([27, 4 + bob, 30, 6 + bob], fill=C(150, 214, 240)); pt(d, 27, 4 + bob, WH)
+    d.rectangle([1, 12 + bob, 32, 13 + bob], fill=OLIVE3)
+    pt(d, 32, 10 + bob, Y1); pt(d, 32, 11 + bob, Y1)
+    pt(d, 27, 9 + bob, WH); pt(d, 26, 10 + bob, WH); pt(d, 28, 10 + bob, WH); pt(d, 27, 11 + bob, WH)   # star
+    wheel(d, 7, 14, 3, k); wheel(d, 15, 14, 3, k); wheel(d, 28, 14, 3, k)
+    return im
+
+
+def jeep(k):
+    """22x14 open jeep with a mounted gun and a soldier at the wheel."""
+    im, d = new(22, 14)
+    bob = 1 if k % 2 else 0
+    d.rectangle([1, 7 + bob, 20, 11 + bob], fill=OLIVE, outline=K)
+    d.rectangle([2, 8 + bob, 19, 8 + bob], fill=C(150, 168, 120))
+    d.polygon([(12, 7 + bob), (14, 4 + bob), (17, 4 + bob), (18, 7 + bob)], fill=C(150, 214, 240), outline=K)   # windscreen
+    d.rectangle([5, 4 + bob, 8, 7 + bob], fill=C(70, 80, 60), outline=K); pt(d, 6, 3 + bob, C(238, 196, 160)); pt(d, 7, 3 + bob, C(238, 196, 160))   # soldier
+    d.line([(4, 4 + bob), (1, 1 + bob)], fill=S3); pt(d, 1, 1 + bob, S4)          # gun on a post
+    d.rectangle([2, 10 + bob, 19, 10 + bob], fill=OLIVE3)
+    pt(d, 20, 8 + bob, Y1); pt(d, 20, 9 + bob, Y1)
+    wheel(d, 5, 11, 2, k); wheel(d, 16, 11, 2, k)
+    return im
+
+
+def convoy():
+    sheet([person("walk", i) for i in range(6)] + [person("stand", 0), person("cheer", 0), person("duck", 0), person("cheer", 1)], "convoy_people.png")
+    sheet([ambulance(k) for k in range(4)], "convoy_ambulance.png")
+    sheet([truck(k) for k in range(4)], "convoy_truck.png")
+    sheet([jeep(k) for k in range(4)], "convoy_jeep.png")
 
 
 def bolt():
@@ -510,12 +780,14 @@ if __name__ == "__main__":
     sheet([swooper(k) for k in range(3)], "swooper.png")
     sheet([gunner(k) for k in range(4)], "gunner.png")
     sheet([heavy(k) for k in range(4)], "heavy.png")
-    big = {"strider": [strider(k) for k in range(4)], "hunter": [hunter(k) for k in range(3)], "bulwark": [bulwark(k) for k in range(3)]}
-    for name, fr in big.items():
-        sheet(fr, f"boss_{name}.png")
-    sheet(shrink(big["strider"], 40, 33), "mini_strider.png")
-    sheet(shrink(big["hunter"], 38, 23), "mini_hunter.png")
-    sheet(shrink(big["bulwark"], 40, 23), "mini_bulwark.png")
+    # closed frames first, open frames after (see the boss section); strider 8 + 8, hunter 6 + 6, bulwark 6 + 6
+    sheet(rig_sheet(strider, 8, 1.0), "boss_strider.png")
+    sheet(rig_sheet(hunter, 6, 1.0), "boss_hunter.png")
+    sheet(rig_sheet(bulwark, 6, 1.0), "boss_bulwark.png")
+    sheet(rig_sheet(strider, 6, 0.625), "mini_strider.png")      # 40x33
+    sheet(rig_sheet(hunter, 4, 0.6333), "mini_hunter.png")       # 38x23
+    sheet(rig_sheet(bulwark, 4, 0.625), "mini_bulwark.png")      # 40x23
+    convoy()
     bolt()
     sheet([explosion(k) for k in range(6)], "explosion.png")
     bullets(); ground(); sky()

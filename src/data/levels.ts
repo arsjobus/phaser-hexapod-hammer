@@ -17,6 +17,7 @@
 import { BARS_PER_CYCLE, FONT_CHARS } from '../config';
 import { BEATMAP } from './beatmap';
 import { bossDef } from './bosses';
+import { validateConvoy, type ConvoyDef } from './convoy';
 import { lessonById, type Lesson } from './curriculum';
 import { WAVES, type ScriptEntry } from './waves';
 
@@ -54,6 +55,11 @@ export interface LevelDef {
   /** Capitals, digits and the pixel font's punctuation only. */
   name: string;
   blurb: string;
+  /**
+   * The people the hexapod is escorting (Phase 7.5): they trail behind it and cheer it on. A level with vehicles is an
+   * escort mission (ambulances, trucks, jeeps), and the level select says so.
+   */
+  convoy: ConvoyDef;
   /** Id of the beat map this level plays on. */
   track: string;
   palette: Palette;
@@ -84,6 +90,7 @@ const TRACK = BEATMAP.id;
 export const LEVELS: readonly LevelDef[] = [
   {
     id: 'first-steps', name: 'FIRST STEPS', blurb: 'LEARN TO AIM AND HOLD ON FOR THE BARRAGE',
+    convoy: { people: 5, vehicles: [] },
     track: TRACK, palette: pal(0xffffff, 0xffffff, 0xffffff, 0xffffff),
     parts: [P('crawlers-intro'), P('drones-intro'), P('crawlers-drones-practice', 3)],
     gates: [mini(3, 'CRAWLER PACK', MINI_1, 'packLeader'), boss(4, 'IRON STRIDER', BOSS_1, 'ironStrider')],
@@ -91,6 +98,7 @@ export const LEVELS: readonly LevelDef[] = [
   },
   {
     id: 'new-threats', name: 'NEW THREATS', blurb: 'GUNNERS SHOOT BACK AND SWOOPERS DIVE',
+    convoy: { people: 6, vehicles: ['ambulance'] },
     track: TRACK, palette: pal(0xffe2d2, 0xffe0d0, 0xffe8d8, 0xffffff),
     parts: [P('gunners-intro'), P('swoopers-intro'), P('mixed-practice', 3)],
     gates: [mini(3, 'GUNNER NEST', MINI_2, 'nestWarden'), boss(4, 'SKY HUNTER', BOSS_2, 'skyHunter')],
@@ -98,6 +106,7 @@ export const LEVELS: readonly LevelDef[] = [
   },
   {
     id: 'iron-quarry', name: 'IRON QUARRY', blurb: 'HEAVY ARMOR ROLLS IN. KEEP FIRING.',
+    convoy: { people: 6, vehicles: ['truck'] },
     track: TRACK, palette: pal(0xffc8a0, 0xffc8a0, 0xffd8b0, 0xffd8c0),
     parts: [P('heavy-intro'), P('mixed-practice', 2), P('all-practice', 3)],
     gates: [mini(3, 'QUARRY CRUSHER', MINI_2, 'crusher'), boss(5, 'BIG MULE', BOSS_2, 'bigMule')],
@@ -105,6 +114,7 @@ export const LEVELS: readonly LevelDef[] = [
   },
   {
     id: 'acid-flats', name: 'ACID FLATS', blurb: 'EVERY ENEMY TYPE AT ONCE',
+    convoy: { people: 6, vehicles: ['ambulance', 'jeep'] },
     track: TRACK, palette: pal(0xc8ffc0, 0xb8f0b0, 0xd0ffc8, 0xd8ffd0),
     parts: [P('all-practice', 3), P('mastery-1', 3)],
     gates: [mini(3, 'ACID SPITTER', MINI_2, 'spitter'), boss(5, 'TOXIC WALKER', BOSS_2, 'toxicWalker')],
@@ -112,6 +122,7 @@ export const LEVELS: readonly LevelDef[] = [
   },
   {
     id: 'relay-spine', name: 'RELAY SPINE', blurb: 'THE FIRST FULL MASTERY MIXES',
+    convoy: { people: 7, vehicles: [] },
     track: TRACK, palette: pal(0xb8d0ff, 0xa8c0ff, 0xc0d8ff, 0xd0e0ff),
     parts: [P('all-practice', 2), P('mastery-1', 4)],
     gates: [mini(3, 'RELAY GUARD', MINI_3, 'relayGuard'), boss(5, 'SPINE BREAKER', BOSS_2, 'spineBreaker')],
@@ -119,6 +130,7 @@ export const LEVELS: readonly LevelDef[] = [
   },
   {
     id: 'black-forge', name: 'BLACK FORGE', blurb: 'LONGER PATROLS AND TOUGHER GATES',
+    convoy: { people: 7, vehicles: ['ambulance', 'truck'] },
     track: TRACK, palette: pal(0xff9080, 0xff8070, 0xffa090, 0xffc0b0),
     parts: [P('mastery-1', 5), P('mastery-2', 2)],
     gates: [mini(3, 'FORGE TITAN', MINI_3, 'stormCaller', 0xffa090), boss(6, 'SLAG KING', BOSS_3, 'slagKing')],
@@ -126,6 +138,7 @@ export const LEVELS: readonly LevelDef[] = [
   },
   {
     id: 'glass-canyon', name: 'GLASS CANYON', blurb: 'NO CHEAP SHOTS LEFT',
+    convoy: { people: 7, vehicles: ['jeep', 'ambulance'] },
     track: TRACK, palette: pal(0xe0b8ff, 0xd0a8ff, 0xe0c0ff, 0xe8d0ff),
     parts: [P('mastery-1', 3), P('mastery-2', 4)],
     gates: [mini(3, 'SHARD LORD', MINI_3, 'crusher', 0xe0b8ff), boss(6, 'PRISM WALKER', BOSS_3, 'prismWalker')],
@@ -133,6 +146,7 @@ export const LEVELS: readonly LevelDef[] = [
   },
   {
     id: 'storm-line', name: 'STORM LINE', blurb: 'THE BARRAGE IS YOUR ONLY BREATHER',
+    convoy: { people: 8, vehicles: [] },
     track: TRACK, palette: pal(0xa0e8e0, 0x90d8d0, 0xb0f0e8, 0xc0f0ea),
     parts: [P('mastery-2', 7)],
     gates: [mini(3, 'STORM CALLER', MINI_3, 'spitter', 0xa0e8e0), boss(6, 'THUNDER MULE', BOSS_3, 'thunderMule')],
@@ -140,6 +154,7 @@ export const LEVELS: readonly LevelDef[] = [
   },
   {
     id: 'long-walk', name: 'THE LONG WALK', blurb: 'EIGHT CYCLES. NO MISTAKES.',
+    convoy: { people: 8, vehicles: ['ambulance', 'ambulance', 'truck'] },
     track: TRACK, palette: pal(0xc8c8c8, 0xb8b8b8, 0xd0d0d0, 0xd8d8d8),
     parts: [P('mastery-2', 8)],
     gates: [mini(3, 'ASH WARDEN', MINI_3, 'relayGuard', 0xd8d8d8), boss(7, 'CINDER GIANT', BOSS_3, 'cinderGiant')],
@@ -147,6 +162,7 @@ export const LEVELS: readonly LevelDef[] = [
   },
   {
     id: 'hammerfall', name: 'HAMMERFALL', blurb: 'THE LAST STAND',
+    convoy: { people: 10, vehicles: ['ambulance', 'truck', 'jeep', 'ambulance'] },
     track: TRACK, palette: pal(0xff7080, 0xff6070, 0xff8090, 0xffa0a8),
     parts: [P('mastery-2', 8)],
     gates: [mini(3, 'DOOM WALKER', MINI_3, 'stormCaller', 0xff7080), boss(7, 'THE HAMMER', BOSS_3, 'theHammer')],
@@ -207,6 +223,7 @@ export function validateLevels(): void {
     if (def.track !== BEATMAP.id) throw new Error(`level "${def.id}": unknown track "${def.track}"`);
     text(`level "${def.id}" name`, def.name, MAX_NAME);
     text(`level "${def.id}" blurb`, def.blurb, MAX_BLURB);
+    validateConvoy(def.convoy, `level "${def.id}"`);
     if (def.dmgMul <= 0 || def.hpMul <= 0) throw new Error(`level "${def.id}": dmgMul and hpMul must be positive`);
     if (def.parts.length === 0 || def.parts.some((p) => !Number.isInteger(p.cycles) || p.cycles < 1)) throw new Error(`level "${def.id}": parts need whole cycles >= 1`);
     for (const p of def.parts) lessonById(p.lesson);

@@ -33,6 +33,12 @@ export const HULL_DROP = [1, 2, 3, 4] as const; // hull lowering per latch step 
 export const SPRITE_H = 48; // hexapod frame height; the feet are on row 45
 export const NUDGE_RANGE = 14; // A/D can shift the hexapod this many px either side of the anchor
 export const NUDGE_SPEED = 40; // px/s of that nudge
+// Phase 7.5: chassis lean. Holding A (backing up) rocks the hull nose-up, holding D (pushing forward) rocks it nose-down.
+// Only the hull leans (the legs stay on the ground and keep walking); it pivots about the hip line.
+export const LEAN_MAX = 0.1; // radians (~6 degrees); + = nose down
+export const LEAN_RATE = 9; // easing speed, 1/s
+export const LEAN_STEP = LEAN_MAX / 3; // pixel-perfect mode snaps the angle to this step so the hull does not shimmer
+export const HULL_PIVOT = 24; // px above the feet: the hull rocks about this height
 
 export const AUDIO_OFFSET = 0.0; // seconds - fixed per-build correction (players calibrate their own on top: see USER_OFFSET_KEY)
 // The track opens with a brutal burst at 0:00. A run starts on the beat map's `startBeat` (bar 2, 0:03.3), so the
@@ -68,3 +74,9 @@ export const AIM_MAX = 0.44;
 export const AIM_RATE = 2.2; // rad/s at full deflection
 
 export const PIXEL_PERFECT_KEY = 'hexapod_pixel_perfect'; // localStorage: '1' (default) = integer zoom + snapped pixels, '0' = fit-to-window + smooth
+
+// Phase 7.5: the convoy. Tiny people (and, on escort missions, military vehicles) trail behind the hexapod; it keeps them safe.
+export const CONVOY_GAP = 54; // px between the hexapod's x and the front of the convoy
+export const CONVOY_LAG = 5; // how quickly the convoy follows the hexapod's nudges, 1/s
+export const CONVOY_MAX_BUBBLES = 2; // speech bubbles on screen at once
+export const CONVOY_SPEECH_BUBBLES = false; // set true to show people’s speech bubbles

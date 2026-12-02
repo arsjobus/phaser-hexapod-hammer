@@ -1,5 +1,5 @@
 /**
- * Mini-bosses and bosses (Phase 7). Pure data: the behaviour lives in `entities/bossBrain.ts`.
+ * Mini-bosses and bosses (Phase 7; redrawn in Phase 7.5). Pure data: the behaviour lives in `entities/bossBrain.ts`.
  *
  * A boss stands at its rig's anchor and runs an attack script keyed to bars and beats of the 12-bar cycle: every
  * attack is TELEGRAPHED (the boss blinks for the beat before) and STRIKES exactly on its beat. Its plating is
@@ -33,15 +33,28 @@ export interface RigDef {
   muzzle: { dx: number; dy: number };
   /** Own speed while entering and retreating, px/s. */
   speed: number;
+  /**
+   * Phase 7.5: where the engine exhaust leaves and where the core sits (for the open-plating sparks and the damage smoke),
+   * relative to the feet (ground) or the centre (air). The rigs face left in game, so +dx is the BACK of the boss.
+   */
+  exhaust: { dx: number; dy: number };
+  core: { dx: number; dy: number };
 }
 
+/** Animation key of a rig's OPEN frames. */
+export const openKey = (key: string): string => `${key}_open`;
+
+/**
+ * Every sheet holds `frames` CLOSED frames (armoured: the hexapod is walking) followed by `frames` OPEN frames (plating
+ * flared, core glowing: latch and barrage), so the sprite has two animations: `key` and `${key}_open` (BootScene).
+ */
 export const RIGS: Record<string, RigDef> = {
-  strider: { key: 'boss_strider', frame: [64, 52], frames: 4, fps: 6, ground: true, box: { w: 44, h: 44 }, anchorX: 262, anchorY: GY, muzzle: { dx: -31, dy: -27 }, speed: 60 },
-  hunter: { key: 'boss_hunter', frame: [60, 36], frames: 3, fps: 8, ground: false, box: { w: 48, h: 26 }, anchorX: 254, anchorY: GY - 66, muzzle: { dx: -28, dy: 8 }, speed: 70 },
-  bulwark: { key: 'boss_bulwark', frame: [64, 36], frames: 3, fps: 6, ground: true, box: { w: 54, h: 30 }, anchorX: 264, anchorY: GY, muzzle: { dx: -31, dy: -26 }, speed: 55 },
-  miniStrider: { key: 'mini_strider', frame: [40, 33], frames: 4, fps: 8, ground: true, box: { w: 28, h: 28 }, anchorX: 266, anchorY: GY, muzzle: { dx: -19, dy: -17 }, speed: 70 },
-  miniHunter: { key: 'mini_hunter', frame: [38, 23], frames: 3, fps: 10, ground: false, box: { w: 30, h: 16 }, anchorX: 258, anchorY: GY - 58, muzzle: { dx: -17, dy: 5 }, speed: 80 },
-  miniBulwark: { key: 'mini_bulwark', frame: [40, 23], frames: 3, fps: 8, ground: true, box: { w: 34, h: 18 }, anchorX: 268, anchorY: GY, muzzle: { dx: -19, dy: -17 }, speed: 65 },
+  strider: { key: 'boss_strider', frame: [64, 52], frames: 8, fps: 12, ground: true, box: { w: 44, h: 44 }, anchorX: 262, anchorY: GY, muzzle: { dx: -31, dy: -27 }, speed: 60, exhaust: { dx: 30, dy: -27 }, core: { dx: 4, dy: -33 } },
+  hunter: { key: 'boss_hunter', frame: [60, 36], frames: 6, fps: 16, ground: false, box: { w: 48, h: 26 }, anchorX: 254, anchorY: GY - 66, muzzle: { dx: -28, dy: 8 }, speed: 70, exhaust: { dx: 30, dy: 3 }, core: { dx: -2, dy: -6 } },
+  bulwark: { key: 'boss_bulwark', frame: [64, 36], frames: 6, fps: 12, ground: true, box: { w: 54, h: 30 }, anchorX: 264, anchorY: GY, muzzle: { dx: -31, dy: -26 }, speed: 55, exhaust: { dx: 31, dy: -17 }, core: { dx: -2, dy: -21 } },
+  miniStrider: { key: 'mini_strider', frame: [40, 33], frames: 6, fps: 12, ground: true, box: { w: 28, h: 28 }, anchorX: 266, anchorY: GY, muzzle: { dx: -19, dy: -17 }, speed: 70, exhaust: { dx: 19, dy: -17 }, core: { dx: 2, dy: -21 } },
+  miniHunter: { key: 'mini_hunter', frame: [38, 23], frames: 4, fps: 13, ground: false, box: { w: 30, h: 16 }, anchorX: 258, anchorY: GY - 58, muzzle: { dx: -17, dy: 5 }, speed: 80, exhaust: { dx: 19, dy: 2 }, core: { dx: -1, dy: -4 } },
+  miniBulwark: { key: 'mini_bulwark', frame: [40, 23], frames: 4, fps: 11, ground: true, box: { w: 34, h: 18 }, anchorX: 268, anchorY: GY, muzzle: { dx: -19, dy: -17 }, speed: 65, exhaust: { dx: 19, dy: -11 }, core: { dx: -1, dy: -13 } },
 };
 
 /**

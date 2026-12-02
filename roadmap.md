@@ -98,6 +98,17 @@ Legend: `[x]` done, `[ ]` to do. Each phase should end with a playable build (`n
 - [x] **Pixel-perfect toggle** (P / pad Y, saved in localStorage, `systems/display.ts`): ON = integer zoom, crisp canvas, whole-pixel sprites / tiles / shake; OFF = zoom fills the window, smooth canvas, sub-pixel motion
 - [ ] Play-test: shield numbers (`SHIELD_*`), whether the dome should look stronger when idle, fodder density in the barrage, pixel-perfect OFF vs ON
 
+## Phase 7.5 - Escort, menus and boss art  (DONE, pending play-test)
+Design pillar to keep in mind from here on: **the hexapod keeps people safe when they have to move.** Levels are escort
+missions: tiny people (and military ambulances, trucks and jeeps) trail behind it, and nothing gets past it.
+- [x] Chassis lean: A (backing up) rocks the hull nose-up, D (pushing forward) nose-down, while the legs keep walking (`LEAN_*`, `HULL_PIVOT` in `config.ts`; the turret rides the hull)
+- [x] Convoy (`entities/Convoy.ts`, `data/convoy.ts`, per-level `convoy` in `levels.ts`): people and vehicles trail the hexapod, walk / halt / huddle with it, duck when the shield breaks, and cheer in speech bubbles (ambient, kills, barrage start, mini-boss, boss, level clear). 7 of the 10 levels are escort missions with vehicles
+- [x] No more spawning once the boss is down: the wave director, the barrage feed and the gate spawner stop, so the final barrage only mows down whoever is left
+- [x] Mini-bosses and bosses redrawn (`tools/gen_assets.py`): IK legs, spinning wheels, track links, flapping wings, exhaust, open-plating frames; the minis are re-rasterised at their size, not shrunk. Live effects in `Boss.effects` (steam, sparks, dust, smoke, enraged glow, charge ball, recoil)
+- [x] Start menu, level select and credits scenes with mouse / touch, keyboard and gamepad navigation (`ui/Menu.ts`); the credits scene links back to the start scene. End-of-level cards have buttons (NEXT LEVEL / RETRY, LEVEL SELECT, MAIN MENU) instead of LEFT / RIGHT on the title card
+- [ ] Play-test: lean angle and feel at the nudge limits, convoy layout on screen (only the first people and part of the first vehicle fit left of the dome), cheer frequency, how the final barrage feels with an empty field, menu navigation on a pad
+- [ ] Ideas: enemies that try to slip past the hexapod, convoy health and rescue pick-ups, a pause menu, per-level convoy chatter
+
 ## Phase 8 - Progression, unlockables, achievements
 - [ ] Save system (localStorage with try/catch fallback)
 - [ ] Unlockables: turret variants, leg skins, barrage patterns, alternate tracks

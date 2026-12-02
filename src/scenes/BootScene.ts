@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { FONT_CHARS } from '../config';
-import { RIGS } from '../data/bosses';
+import { RIGS, openKey } from '../data/bosses';
 import { ENEMIES } from '../data/enemies';
+import { VEHICLES } from '../data/convoy';
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -17,6 +18,9 @@ export class BootScene extends Phaser.Scene {
     // Every enemy sheet comes from the data table (data/enemies.ts).
     for (const d of Object.values(ENEMIES)) L.spritesheet(d.key, `assets/${d.key}.png`, { frameWidth: d.frame[0], frameHeight: d.frame[1] });
     for (const r of Object.values(RIGS)) L.spritesheet(r.key, `assets/${r.key}.png`, { frameWidth: r.frame[0], frameHeight: r.frame[1] });
+    // Phase 7.5: the convoy (tiny people and escort vehicles)
+    L.spritesheet('convoy_people', 'assets/convoy_people.png', { frameWidth: 8, frameHeight: 12 });
+    for (const v of Object.values(VEHICLES)) L.spritesheet(v.key, `assets/${v.key}.png`, { frameWidth: v.frame[0], frameHeight: v.frame[1] });
     L.spritesheet('boom', 'assets/explosion.png', { frameWidth: 24, frameHeight: 24 });
     ['turret', 'bullet_s', 'bullet_b', 'bolt', 'casing', 'ground', 'sky', 'far', 'mid', 'font'].forEach((k) =>
       L.image(k, `assets/${k}.png`),
@@ -29,7 +33,14 @@ export class BootScene extends Phaser.Scene {
     for (const d of Object.values(ENEMIES)) {
       A.create({ key: d.key, frames: A.generateFrameNumbers(d.key, { start: 0, end: d.frames - 1 }), frameRate: d.fps, repeat: -1 });
     }
-    for (const r of Object.values(RIGS)) A.create({ key: r.key, frames: A.generateFrameNumbers(r.key, { start: 0, end: r.frames - 1 }), frameRate: r.fps, repeat: -1 });
+    // Each rig sheet is `frames` closed frames then `frames` open frames: two looping animations per rig.
+    for (const r of Object.values(RIGS)) {
+      A.create({ key: r.key, frames: A.generateFrameNumbers(r.key, { start: 0, end: r.frames - 1 }), frameRate: r.fps, repeat: -1 });
+      A.create({ key: openKey(r.key), frames: A.generateFrameNumbers(r.key, { start: r.frames, end: r.frames * 2 - 1 }), frameRate: r.fps, repeat: -1 });
+    }
+    // Convoy: people walk (0-5); vehicles' wheels roll.
+    A.create({ key: 'person_walk', frames: A.generateFrameNumbers('convoy_people', { start: 0, end: 5 }), frameRate: 10, repeat: -1 });
+    for (const v of Object.values(VEHICLES)) A.create({ key: v.key, frames: A.generateFrameNumbers(v.key, { start: 0, end: 3 }), frameRate: 10, repeat: -1 });
     A.create({ key: 'boom', frames: A.generateFrameNumbers('boom', { start: 0, end: 5 }), frameRate: 24, repeat: 0 });
     this.cache.bitmapFont.add(
       'px',
@@ -46,6 +57,6 @@ export class BootScene extends Phaser.Scene {
         lineSpacing: 0,
       }),
     );
-    this.scene.start('Main');
+    this.scene.start('Start');
   }
 }

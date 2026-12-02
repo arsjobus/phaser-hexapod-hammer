@@ -19,6 +19,20 @@ export class Particles {
     }
   }
 
+  /** Smoke and exhaust: drifts up (and back with `vx`), fades out. */
+  smoke(x: number, y: number, vx = 0, col = 0x3a3040, life = 0.6): void {
+    const s = this.scene.add.rectangle(x, y, 2, 2, col).setDepth(8.5);
+    this.add({ s, vx: vx + (Math.random() - 0.5) * 8, vy: -(8 + Math.random() * 14), g: -6, life: life + Math.random() * 0.3, fade: true });
+  }
+
+  /** Bright sparks flung up and out (open plating, damage). */
+  sparks(x: number, y: number, n: number, col = 0xffd25a, spread = 50): void {
+    for (let i = 0; i < n; i++) {
+      const s = this.scene.add.rectangle(x, y, 1, 1, col).setDepth(9);
+      this.add({ s, vx: (Math.random() - 0.5) * spread, vy: -(20 + Math.random() * spread), g: 160, life: 0.25 + Math.random() * 0.25, fade: true });
+    }
+  }
+
   update(dt: number): void {
     for (const q of this.list) {
       q.vy += q.g * dt;

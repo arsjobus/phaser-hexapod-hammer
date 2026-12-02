@@ -11,21 +11,23 @@ import { BARRAGE_REPAIR, BEAT, BEST_KEY, CYCLE_BEATS, FIRE_LEAD, GY, H, MAX_ENEM
 import { patternOf } from '../data/beatmap';
 import { STAGE_TINT, validateCurriculum, type Lesson } from '../data/curriculum';
 import { bossDef, validateBosses } from '../data/bosses';
+import { convoyLabel, validateCheers } from '../data/convoy';
 import { LEVELS, buildLevel, validateLevels, type Gate, type Level } from '../data/levels';
 import { WAVES, validateWaves } from '../data/waves';
 import { Boss } from '../entities/Boss';
 import type { BossShot } from '../entities/bossBrain';
 import { Bullet } from '../entities/Bullet';
+import { Convoy } from '../entities/Convoy';
 import { Enemy } from '../entities/Enemy';
 import type { BrainCtx } from '../entities/enemyBrain';
 import { EnemyShot } from '../entities/EnemyShot';
 import { HULL_CY, Hexapod, type Contact } from '../entities/Hexapod';
 import { BeatClock } from '../systems/beatClock';
 import { BeatFx } from '../systems/beatFx';
-import { currentOffset } from '../systems/calibration';
 import { isPixelPerfect, togglePixelPerfect } from '../systems/display';
 import { FEED_STOCK, FeedDirector, type FodderType } from '../systems/feed';
 import { PadInput } from '../systems/gamepad';
+import { onKey } from '../systems/keys';
 import { Particles } from '../systems/particles';
 import { rankFor, unlockLevels, unlockedLevels } from '../systems/progress';
 import { ScrollSystem } from '../systems/scroll';
@@ -35,6 +37,7 @@ import type { Keys, Mode } from '../types';
 import { Coach } from '../ui/Coach';
 import { DebugOverlay } from '../ui/DebugOverlay';
 import { Hud } from '../ui/Hud';
+import { Menu } from '../ui/Menu';
 
 type BitmapText = Phaser.GameObjects.BitmapText;
 
@@ -62,7 +65,8 @@ export class MainScene extends Phaser.Scene {
   private sawBarrage = false;
   private leaving = false;
   private aimSource: 'pointer' | 'manual' = 'pointer';
-  private ppLabel?: BitmapText;
+  private convoy?: Convoy;
+  private menu?: Menu;
   private levelIdx = 0;
   private level: Level = buildLevel(0);
   private unlocked = 1;
@@ -87,6 +91,7 @@ export class MainScene extends Phaser.Scene {
   private music?: Phaser.Sound.BaseSound;
 
   private dim!: Phaser.GameObjects.Rectangle;
+  /** Texts of the current overlay card (audio unlock, defeat, victory). */
   private ov: BitmapText[] = [];
 
   constructor() {
@@ -120,6 +125,9 @@ export class MainScene extends Phaser.Scene {
     // Scene instances are reused on restart, so reset all run state here.
     this.scroll = new ScrollSystem().addLayer(far, 0.12).addLayer(mid, 0.35).addLayer(ground, 1);
     this.hexapod = new Hexapod(this);
+    this.convoy = new Convoy(this, this.level.def.convoy, this.hexapod.x);
+    this.menu = undefined;
+    this.ov = [];
     this.particles = new Particles(this);
     this.beats = new BeatClock(this.sound);
     this.bullets = [];
@@ -131,6 +139,7 @@ export class MainScene extends Phaser.Scene {
     validateCurriculum();
     validateBosses();
     validateLevels();
+    validateCheers();
     this.beatFx = new BeatFx(this);
     this.shieldFx = new ShieldFx(this, this.particles);
     this.pad = new PadInput(this);
@@ -164,47 +173,48 @@ export class MainScene extends Phaser.Scene {
 
     const kb = this.input.keyboard;
     if (!kb) throw new Error('Keyboard input is unavailable');
-    this.keys = kb.addKeys('A,D,LEFT,RIGHT,UP,DOWN,SPACE,R,M,C,P,F2') as Keys;
+    this.keys = kb.addKeys('A,D,LEFT,RIGHT,UP,DOWN,SPACE,R,M,P,F2') as Keys;
     this.input.on('pointermove', () => {
       this.moved = true;
       this.aimSource = 'pointer'; // the last aim device used wins: moving the mouse hands the turret back to it
     });
-    this.input.on('pointerdown', () => this.confirm());
-    kb.on('keydown-SPACE', () => this.confirm());
-    kb.on('keydown-R', () => {
-      if (this.started) this.go(this.levelIdx);
+    // Until the first click / key the browser may keep audio locked (a pad press does not unlock it), so in that case
+    // a small card waits for one; otherwise the level starts as soon as it loads (the menus already got the click).
+    this.input.on('pointerdown', () => {
+      if (!this.started) this.begin();
     });
-    kb.on('keydown-P', () => this.togglePixelPerfect());
-    kb.on('keydown-LEFT', () => this.pick(-1));
-    kb.on('keydown-RIGHT', () => this.pick(1));
-    kb.on('keydown-M', () => {
+    onKey(kb, 'SPACE', () => {
+      if (!this.started) this.begin();
+    });
+    onKey(kb, 'R', () => {
+      if (this.started && !this.leaving) this.go(this.levelIdx);
+    });
+    onKey(kb, 'ESC', () => {
+      if (this.started && !this.leaving && !this.menu) this.toMenu('LevelSelect');
+    });
+    onKey(kb, 'P', () => this.togglePixelPerfect());
+    onKey(kb, 'M', () => {
       this.sound.mute = !this.sound.mute;
     });
-    kb.on('keydown-C', () => {
-      if (!this.started) this.scene.start('Calibrate');
-    });
-    kb.on('keydown-F2', () => this.debug.toggle());
+    onKey(kb, 'F2', () => this.debug.toggle());
 
     this.hud = new Hud(this, this.best);
     this.coach = new Coach(this);
     this.debug = new DebugOverlay(this);
-    this.dim = this.add.rectangle(0, 0, W, H, 0x0b0614, 0.6).setOrigin(0).setScrollFactor(0).setDepth(30);
-    const def = this.level.def;
-    this.ov = [
-      this.label(160, 36, 'HEXAPOD HAMMER', 3, 0xff9628),
-      this.label(160, 55, 'PHASE 7 PROTOTYPE', 1, 0x8c7aa0),
-      this.label(160, 67, `${this.levelIdx + 1}/${LEVELS.length} ${def.name}`, 2, 0xffd25a),
-      this.label(160, 82, def.blurb, 1, 0xb8c0d8),
-      this.label(160, 92, this.unlocked > 1 ? 'LEFT RIGHT CHOOSE LEVEL' : 'CLEAR A LEVEL TO UNLOCK THE NEXT', 1, 0x8c7aa0),
-      this.label(160, 104, 'CLICK, SPACE OR PAD A TO START', 1),
-      this.label(160, 113, 'A D NUDGE   UP DOWN OR MOUSE AIM', 1, 0xb8c0d8),
-      this.label(160, 121, 'PAD: LEFT STICK MOVE  RIGHT STICK AIM', 1, 0xb8c0d8),
-      this.label(160, 129, 'M MUTE   R RESTART   F2 DEBUG', 1, 0xb8c0d8),
-      this.label(160, 137, 'C CALIBRATE AUDIO' + this.offsetNote(), 1, 0xb8c0d8),
-      (this.ppLabel = this.label(160, 145, '', 1, 0xb8c0d8)),
-      this.label(160, 156, 'SURVIVE UNTIL THE BARRAGE. THEN MOW THEM DOWN.', 1, 0xff3846),
-    ];
-    this.refreshPixelLabel();
+    this.dim = this.add.rectangle(0, 0, W, H, 0x0b0614, 0.6).setOrigin(0).setScrollFactor(0).setDepth(30).setVisible(false);
+    if ((this.sound as { locked?: boolean }).locked) {
+      const def = this.level.def;
+      this.dim.setVisible(true);
+      this.ov = [
+        this.label(160, 50, `${this.levelIdx + 1}/${LEVELS.length} ${def.name}`, 2, 0xffd25a),
+        this.label(160, 72, def.blurb, 1, 0xb8c0d8),
+        this.label(160, 82, convoyLabel(def.convoy), 1, 0x5ad66f),
+        this.label(160, 102, 'CLICK, SPACE OR ENTER TO DEPLOY', 1),
+        this.label(160, 122, 'A D NUDGE   UP DOWN OR MOUSE AIM', 1, 0xb8c0d8),
+        this.label(160, 130, 'PAD: LEFT STICK MOVE  RIGHT STICK AIM', 1, 0xb8c0d8),
+        this.label(160, 138, 'M MUTE   R RESTART   ESC LEVEL SELECT   F2 DEBUG', 1, 0xb8c0d8),
+      ];
+    } else this.begin();
   }
 
   /** Restart the scene on a level (guarded, so the rest of the frame does not run on a dead scene). */
@@ -214,36 +224,19 @@ export class MainScene extends Phaser.Scene {
     this.scene.restart({ level });
   }
 
-  private refreshPixelLabel(): void {
-    this.ppLabel?.setText('P PIXEL PERFECT ' + (isPixelPerfect() ? 'ON' : 'OFF'));
+  /** Leave for a menu scene (guarded like `go`, and the music stops). */
+  private toMenu(scene: 'Start' | 'LevelSelect', data?: { focus?: number }): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    this.music?.stop();
+    this.scene.start(scene, data);
   }
 
   /** P / pad Y: compare the pixel-perfect look (integer zoom, snapped pixels) with fit-to-window and sub-pixel motion. */
   private togglePixelPerfect(): void {
     const on = togglePixelPerfect(this.game);
     this.cam.setRoundPixels(on);
-    this.refreshPixelLabel();
     this.coach.say('PIXEL PERFECT ' + (on ? 'ON' : 'OFF'), 1.5, 0xffe9a8);
-  }
-
-  /** SPACE / click: start, reboot after a defeat, or move on after a victory. */
-  private confirm(): void {
-    if (this.won) this.go(Math.min(LEVELS.length - 1, this.levelIdx + (this.levelIdx < LEVELS.length - 1 ? 1 : 0)));
-    else if (this.dead) this.go(this.levelIdx);
-    else this.begin();
-  }
-
-  /** LEFT / RIGHT on the title card: browse the unlocked levels. */
-  private pick(d: number): void {
-    if (this.started || this.dead || this.won) return;
-    const n = Math.min(this.unlocked - 1, Math.max(0, this.levelIdx + d));
-    if (n !== this.levelIdx) this.go(n);
-  }
-
-  /** " (-12 MS)" when the player has calibrated an audio offset, so it is visible on the title screen. */
-  private offsetNote(): string {
-    const o = Math.round(currentOffset() * 1000);
-    return o === 0 ? '' : ` (${o > 0 ? '+' : '-'}${Math.abs(o)} MS)`;
   }
 
   private label(x: number, y: number, s: string, scale = 1, tint = 0xffffff, depth = 31): BitmapText {
@@ -254,7 +247,8 @@ export class MainScene extends Phaser.Scene {
     if (this.started) return;
     this.started = true;
     this.dim.setVisible(false);
-    this.ov.forEach((o) => o.setVisible(false));
+    this.ov.forEach((o) => o.destroy());
+    this.ov = [];
     this.music = this.sound.add('music', { loop: true, volume: 0.9 });
     this.beats.bind(this.music);
     // The seek MUST be passed to play(): Phaser's play() calls resetConfig(), which zeroes a seek that was given to
@@ -322,6 +316,7 @@ export class MainScene extends Phaser.Scene {
     b.once('animationcomplete', () => b.destroy());
     this.particles.puff(e.sprite.x, e.sprite.y, big ? 8 : 3, 0xffd25a, 50);
     this.shake = Math.max(this.shake, big ? 2 : 0.8);
+    this.convoy?.cheer('kill');
     e.destroy();
   }
 
@@ -340,6 +335,7 @@ export class MainScene extends Phaser.Scene {
     if (r.broke) {
       this.shieldFx.shatter(hx);
       this.coach.say('SHIELD DOWN!', 2, 0xff3846);
+      this.convoy?.cheer('scared');
       this.shake = Math.max(this.shake, 3);
     }
     if (hx.hp <= 0) this.die();
@@ -369,6 +365,8 @@ export class MainScene extends Phaser.Scene {
     this.shots.push(new EnemyShot(this, m.x, m.y, a, shot.speed, shot.dmg, 0xff9a40));
     const f = this.add.sprite(m.x, m.y, 'flash', 1).setOrigin(3 / 16, 0.5).setRotation(a).setDepth(9).setTint(0xff6040);
     this.time.delayedCall(60, () => f.destroy());
+    b.recoil(b.rig.frame[0] >= 60 ? 3 : 2);
+    this.shake = Math.max(this.shake, 0.8);
   }
 
   private killBoss(b: Boss): void {
@@ -378,7 +376,8 @@ export class MainScene extends Phaser.Scene {
     this.bossBoomT = 0;
     this.score += b.mini ? 10 : 25;
     this.coach.say(b.mini ? 'MINI-BOSS DOWN!' : 'BOSS DOWN! HOLD ON FOR THE BARRAGE', 3, 0xffd25a);
-    if (!b.mini) this.finishing = true; // the next barrage ends the level
+    this.convoy?.cheer(b.mini ? 'mini' : 'boss', true);
+    if (!b.mini) this.finishing = true; // the next barrage ends the level, and nothing new is spawned for it
   }
 
   /** The blow-up: a string of explosions over the hull of the boss, then one big one. */
@@ -413,15 +412,31 @@ export class MainScene extends Phaser.Scene {
     return this.fodder;
   }
 
+  /** Dim the screen and stack a results card: `lines` are [y, text, scale, tint]; `menu` is the button list under it. */
+  private card(lines: readonly [number, string, number, number][], menuY: number, items: { label: string; run: () => void }[], alpha = 0.6): void {
+    this.dim.setFillStyle(0x0b0614, alpha).setVisible(true);
+    for (const [y, text, scale, tint] of lines) this.ov.push(this.label(160, y, text, scale, tint, 32));
+    this.menu = new Menu(this, items.map((i) => ({ label: i.label, onSelect: i.run })), { x: 160, y: menuY, w: 130, h: 13, gap: 3, depth: 40 });
+  }
+
   private die(): void {
     this.dead = true;
     this.hud.setBoss(null);
     this.coach.hide();
     this.music?.stop();
-    this.dim.setVisible(true);
-    this.label(160, 60, 'SYSTEM FAILURE', 3, 0xff3846, 32);
-    this.label(160, 92, 'KILLS ' + this.score, 2, 0xffffff, 32);
-    this.label(160, 116, 'CLICK OR SPACE TO REBOOT', 1, 0xb8c0d8, 32);
+    this.convoy?.cheer('scared');
+    this.card(
+      [
+        [46, 'SYSTEM FAILURE', 3, 0xff3846],
+        [72, 'KILLS ' + this.score, 2, 0xffffff],
+      ],
+      98,
+      [
+        { label: 'RETRY', run: () => this.go(this.levelIdx) },
+        { label: 'LEVEL SELECT', run: () => this.toMenu('LevelSelect', { focus: this.levelIdx }) },
+        { label: 'MAIN MENU', run: () => this.toMenu('Start') },
+      ],
+    );
     try {
       if (this.score > this.best) localStorage.setItem(BEST_KEY, String(this.score));
     } catch {
@@ -435,15 +450,27 @@ export class MainScene extends Phaser.Scene {
     this.hud.setBoss(null);
     this.coach.hide();
     this.music?.stop();
+    this.convoy?.cheer('win', true);
     const hull = Math.max(0, Math.round(this.hexapod.hp));
     const last = this.levelIdx >= LEVELS.length - 1;
     this.unlocked = unlockLevels(this.levelIdx + 2);
-    this.dim.setVisible(true);
-    this.label(160, 38, last ? 'ALL LEVELS CLEAR' : 'LEVEL CLEAR', 3, 0x5ad66f, 32);
-    this.label(160, 66, `${this.levelIdx + 1}/${LEVELS.length} ${this.level.def.name}`, 1, 0xffd25a, 32);
-    this.label(160, 84, 'KILLS ' + this.score, 2, 0xffffff, 32);
-    this.label(160, 104, `HULL ${hull}%   RANK ${rankFor(hull)}`, 2, 0xffffff, 32);
-    this.label(160, 132, last ? 'CLICK OR SPACE TO PLAY AGAIN' : 'CLICK OR SPACE FOR THE NEXT LEVEL', 1, 0xb8c0d8, 32);
+    const next = Math.min(LEVELS.length - 1, this.levelIdx + 1);
+    const items = [
+      last ? { label: 'PLAY AGAIN', run: () => this.go(this.levelIdx) } : { label: 'NEXT LEVEL', run: () => this.go(next) },
+      { label: 'LEVEL SELECT', run: () => this.toMenu('LevelSelect', { focus: last ? this.levelIdx : next }) },
+      { label: 'MAIN MENU', run: () => this.toMenu('Start') },
+    ];
+    this.card(
+      [
+        [44, last ? 'ALL LEVELS CLEAR' : 'LEVEL CLEAR', 3, 0x5ad66f],
+        [68, `${this.levelIdx + 1}/${LEVELS.length} ${this.level.def.name}`, 1, 0xffd25a],
+        [80, 'KILLS ' + this.score, 2, 0xffffff],
+        [96, `HULL ${hull}%   RANK ${rankFor(hull)}`, 2, 0xffffff],
+      ],
+      118,
+      items,
+      0.4,
+    );
     try {
       if (this.score > this.best) localStorage.setItem(BEST_KEY, String(this.score));
     } catch {
@@ -455,15 +482,20 @@ export class MainScene extends Phaser.Scene {
     const dt = Math.min(delta, 50) / 1000;
     const snap = isPixelPerfect();
 
-    // ---------- gamepad: menu buttons work on every screen (title, defeat, victory)
+    // ---------- gamepad: mute / pixel on every screen; confirm unlocks the audio card; the card menus read the pad too
     const pf = this.pad.poll();
     if (pf.mute) this.sound.mute = !this.sound.mute;
     if (pf.pixel) this.togglePixelPerfect();
-    if (pf.confirm) this.confirm();
-    if (pf.restart && this.started) this.go(this.levelIdx);
-    if (!this.started && (pf.pickL || pf.pickR)) this.pick(pf.pickR ? 1 : -1);
-    if (this.leaving || this.dead || this.won) return;
+    if (!this.started && pf.confirm) this.begin();
+    if (pf.restart && this.started && !this.menu) this.go(this.levelIdx);
+    this.menu?.update(dt, pf);
+    if (this.leaving) return;
     const hx = this.hexapod;
+    if (this.dead || this.won) {
+      // The results card: the convoy keeps celebrating (or ducking) behind it.
+      this.convoy?.update({ dt, time, hexX: hx.x, scroll: 0, planted: true, snap });
+      return;
+    }
     if (!this.started) {
       this.hud.draw({ started: false, hp: hx.hp, shield: hx.shield, recharging: false, time, mode: 'move', cyclePos: 0, beatFrac: 0, warn: false, beatsToLatch: 0 });
       return;
@@ -501,6 +533,7 @@ export class MainScene extends Phaser.Scene {
           this.coach.say('MINI-BOSS RETREATS', 2, 0xff9628);
         }
       }
+      if (mode === 'barrage') this.convoy?.cheer('barrage');
       this.lastMode = mode;
     }
 
@@ -527,6 +560,7 @@ export class MainScene extends Phaser.Scene {
       snap,
     });
     this.shieldFx.update(dt, hx, snap);
+    this.convoy?.update({ dt, time, hexX: hx.x, scroll: this.scroll.speed, planted: planted || hx.legsPlanted, snap });
 
     // ---------- weapons
     if (mode === 'barrage') {
@@ -551,23 +585,26 @@ export class MainScene extends Phaser.Scene {
     }
 
     // ---------- waves: scheduled on the music's beat/bar clock, never on seconds
-    for (const order of this.director.update(beat.runBeat)) this.spawn(order);
+    // Once the boss is down nothing new comes in: the final barrage only mows down whoever is still on the field.
+    if (!this.finishing) for (const order of this.director.update(beat.runBeat)) this.spawn(order);
 
     // ---------- barrage feed: never leave the player with nothing to shoot (esp. when the raid fire starts)
     const bossLive = this.boss !== undefined && !this.boss.dying;
-    const feed = this.feed.update({
-      runBeat: beat.runBeat,
-      mode,
-      beatsToDrop: mode === 'barrage' ? 0 : CYCLE_BEATS - p / BEAT,
-      live: this.enemies.length + (bossLive ? 2 : 0),
-      stock: FEED_STOCK[this.lesson.stage],
-      fodder: this.fodderOf(this.lesson),
-    });
+    const feed = this.finishing
+      ? []
+      : this.feed.update({
+        runBeat: beat.runBeat,
+        mode,
+        beatsToDrop: mode === 'barrage' ? 0 : CYCLE_BEATS - p / BEAT,
+        live: this.enemies.length + (bossLive ? 2 : 0),
+        stock: FEED_STOCK[this.lesson.stage],
+        fodder: this.fodderOf(this.lesson),
+      });
     for (const order of feed) this.spawn(order);
 
     // ---------- bosses: gate bosses walk in on bar 2 of their cycle
     const gate = this.level.gateAt(beat.cycle);
-    if (gate && !this.spawnedGates.has(gate.cycle) && beat.barInCycle >= 2) {
+    if (gate && !this.finishing && !this.spawnedGates.has(gate.cycle) && beat.barInCycle >= 2) {
       this.spawnedGates.add(gate.cycle);
       this.spawnBoss(gate, beat.runBeat);
     }
@@ -595,6 +632,7 @@ export class MainScene extends Phaser.Scene {
     if (boss) {
       const bev = boss.update({ dt, time, scroll: this.scroll.speed, runBeat: beat.runBeat, hexX: hx.x, exposed: mode !== 'move', snap });
       for (const shot of bev.shots) this.bossFire(boss, shot);
+      boss.effects(this.particles, dt, this.scroll.speed);
       for (const w of bev.summon) this.director.inject(w, beat.runBeat);
       const touch = boss.touches(hx);
       if (touch) {
