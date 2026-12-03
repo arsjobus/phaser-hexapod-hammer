@@ -4,8 +4,10 @@ import {
   AIM_MIN,
   AIM_RATE,
   ANCHOR_X,
+  BRAKE_RECHARGE,
   DOME_RX,
   DOME_RY,
+  GROUND_FOLLOW,
   GY,
   HULL_DROP,
   HULL_MAX,
@@ -23,6 +25,8 @@ import {
   SHIELD_MAX,
   SHIELD_RATE,
   SPRITE_H,
+  TILT_FOLLOW,
+  TILT_STEP,
   WALK_CYCLE_PX,
   WALK_FRAMES,
 } from '../config';
@@ -37,6 +41,11 @@ export interface HexapodInput {
   aim: AimInput;
   /** Pixel-perfect mode: draw everything on whole pixels. */
   snap: boolean;
+  /**
+   * The ground under the feet (Phase 7.6): its screen y and its slope in radians (negative = climbing to the right). The whole
+   * rig rides it and tilts to it. Omit on flat ground (the menu backdrop).
+   */
+  ground?: { y: number; angle: number };
 }
 
 /** What drives the turret this frame. The scene picks the active device; the turret angle itself lives in the Hexapod. */
@@ -89,7 +98,8 @@ export class Hexapod {
   readonly hull: Phaser.GameObjects.Sprite;
   readonly legsNear: Phaser.GameObjects.Sprite;
   readonly turret: Phaser.GameObjects.Image;
-  readonly y = GY;
+  /** Screen y of the feet: the ground under the hexapod (it follows the terrain). */
+  y = GY;
   x = ANCHOR_X;
   /** Hull points. Only damaged once the shield is down; patched a little at the end of every barrage. */
   hp = HULL_MAX;
@@ -107,6 +117,8 @@ export class Hexapod {
   private hullBump = 0;
   /** Chassis lean in radians (+ = nose down), eased toward the A/D input. */
   private lean = 0;
+  /** Slope of the ground under the rig in radians (negative = nose up on a climb), eased. */
+  private tiltAngle = 0;
   /** Seconds since the last hit, and how long the shield waits before it recharges (longer after a break). */
   private sinceHit = 99;
   private rechargeAfter = SHIELD_DELAY;
@@ -136,6 +148,16 @@ export class Hexapod {
     return this.lean;
   }
 
+  /** Slope the rig is standing on in radians (negative = climbing). */
+  get tilt(): number {
+    return this.tiltAngle;
+  }
+
+  /** The throttle lever, 0 (all the way back) .. 1 (all the way forward); 0.5 is the anchor. */
+  get lever(): number {
+    return (this.x - (ANCHOR_X - NUDGE_RANGE)) / (2 * NUDGE_RANGE);
+  }
+
   /** True while the shield is coming back (the wait is over and it is not full yet). */
   get recharging(): boolean {
     return this.shield < SHIELD_MAX && this.sinceHit >= this.rechargeAfter;
@@ -146,7 +168,9 @@ export class Hexapod {
 
     // Shield: recharges once it has been left alone long enough.
     this.sinceHit += dt;
-    if (this.recharging) this.shield = Math.min(SHIELD_MAX, this.shield + SHIELD_RATE * dt);
+    // Braking (the lever pulled back) digs in: the shield comes back faster.
+    const brake = Math.max(0, 0.5 - this.lever) * 2;
+    if (this.recharging) this.shield = Math.min(SHIELD_MAX, this.shield + SHIELD_RATE * (1 + BRAKE_RECHARGE * brake) * dt);
 
     // Planted feet must not slide: the nudge is cut hard (not eased) the moment the legs plant.
     if (planted || this.latch > 0) this.vx = 0;
@@ -159,6 +183,16 @@ export class Hexapod {
     // Plant / release the legs.
     this.latch = Phaser.Math.Clamp(this.latch + (planted ? dt : -dt) / LATCH_TIME, 0, 1);
 
+    // Ground: the whole rig rides the terrain under the feet and tilts to its slope (about the centre of the feet).
+    const gy = inp.ground?.y ?? GY;
+    const ga = inp.ground?.angle ?? 0;
+    const follow = Math.abs(gy - this.y) > 40 ? 1 : Math.min(1, dt * GROUND_FOLLOW);
+    this.y += (gy - this.y) * follow;
+    this.tiltAngle += (ga - this.tiltAngle) * Math.min(1, dt * TILT_FOLLOW);
+    const tilt = inp.snap ? Math.round(this.tiltAngle / TILT_STEP) * TILT_STEP : this.tiltAngle;
+    const sinG = Math.sin(tilt);
+    const cosG = Math.cos(tilt);
+
     // Legs: walk cycle follows how far the ground has slid under them (stance feet stay put on the ground).
     const px = inp.snap ? Math.round(this.x) : this.x;
     const py = inp.snap ? Math.round(this.y) : this.y;
@@ -169,8 +203,8 @@ export class Hexapod {
       this.walk = (this.walk + ((inp.scrollSpeed + this.vx) * dt) / WALK_CYCLE_PX) % 1;
       frame = Math.floor(this.walk * WALK_FRAMES);
     }
-    this.legsFar.setPosition(px, py).setFrame(frame);
-    this.legsNear.setPosition(px, py).setFrame(frame);
+    this.legsFar.setPosition(px, py).setFrame(frame).setRotation(tilt);
+    this.legsNear.setPosition(px, py).setFrame(frame).setRotation(tilt);
 
     // Chassis lean: the hull rocks about the hip line while the legs keep walking underneath. A (backing up) rocks it
     // nose-up, D (pushing forward) nose-down; planted legs level it out again. Driven by the key, not by the nudge
@@ -183,17 +217,22 @@ export class Hexapod {
     const cosL = Math.cos(lean);
 
     // Hull: lowered while planted, pressed 1 px onto the legs by recoil. The sprite shares the feet origin with the
-    // legs, so to rotate about the hip line the position is shifted to keep the pivot point where it was.
+    // legs, so to rotate about the hip line the position is shifted to keep the pivot point where it was. The offset
+    // is worked out on level ground and then turned by the ground tilt about the feet.
     this.kick = Math.max(0, this.kick - dt * 28);
     this.hullBump = this.latch > 0 && this.kick > 2 ? 1 : 0;
     const dy = this.hullDrop + this.hullBump;
-    this.hull.setPosition(px - HULL_PIVOT * sinL, py + dy - HULL_PIVOT + HULL_PIVOT * cosL).setRotation(lean).setFrame(this.latch >= 0.5 ? 1 : 0);
+    const hox = -HULL_PIVOT * sinL;
+    const hoy = dy - HULL_PIVOT + HULL_PIVOT * cosL;
+    this.hull.setPosition(px + hox * cosG - hoy * sinG, py + hox * sinG + hoy * cosG).setRotation(lean + tilt).setFrame(this.latch >= 0.5 ? 1 : 0);
 
     // Aim: forward arc only. The turret rides on the hull (and leans with it). One angle, three ways to change it: the
     // mouse points at a spot, the right stick sets the angle directly, keys / d-pad / left stick turn it at AIM_RATE.
     const mount = TURRET_Y - HULL_PIVOT;
-    const tx = this.x + mount * sinL;
-    const ty = this.y + dy - HULL_PIVOT - mount * cosL;
+    const tox = mount * sinL;
+    const toy = dy - HULL_PIVOT - mount * cosL;
+    const tx = this.x + tox * cosG - toy * sinG;
+    const ty = this.y + tox * sinG + toy * cosG;
     const a = inp.aim;
     if (a.angle !== null) this.aimAngle = a.angle;
     else if (a.point) this.aimAngle = Math.atan2(a.point.y - ty, Math.max(a.point.x - tx, 1));
@@ -220,7 +259,13 @@ export class Hexapod {
 
   /** Foot x positions are spread about the hull; used to puff dust from the feet. */
   footX(i: number): number {
-    return this.x + (i - 2.5) * 11;
+    return this.footPoint(i).x;
+  }
+
+  /** Where foot `i` (0-5) stands: spread along the slope the rig is tilted to. */
+  footPoint(i: number): { x: number; y: number } {
+    const d = (i - 2.5) * 11;
+    return { x: this.x + d * Math.cos(this.tiltAngle), y: this.y + d * Math.sin(this.tiltAngle) };
   }
 
   recoil(px: number): void {

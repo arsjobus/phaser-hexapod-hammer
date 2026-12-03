@@ -30,6 +30,8 @@ export interface HudState {
   /** True during the telegraphed ramp before the latch, with the beats left until the legs clamp. */
   warn: boolean;
   beatsToLatch: number;
+  /** The pace lever, 0 (full brake) .. 1 (full push), 0.5 = anchor. */
+  lever: number;
 }
 
 export class Hud {
@@ -41,6 +43,8 @@ export class Hud {
   private readonly levelText: BitmapText;
   private readonly bossName: BitmapText;
   private readonly bossState: BitmapText;
+  private readonly rescueText: BitmapText;
+  private rescueLabel = '';
   private boss: BossHud | null = null;
   private lessonLabel = '';
   private levelLabel = '';
@@ -59,6 +63,10 @@ export class Hud {
     this.levelText = T(314, 22, '', 0x8c7aa0).setOrigin(1, 0);
     this.bossName = T(160, 160, '').setOrigin(0.5, 0).setVisible(false);
     this.bossState = T(244, 168, '').setVisible(false);
+    // Pace gauge (Phase 7.6): BRAKE <-> PUSH under the cycle bar.
+    T(104, 23, 'BRAKE', 0x4ae8ff);
+    T(194, 23, 'PUSH', 0xff9628);
+    this.rescueText = T(6, 44, '', 0x5ad66f).setVisible(false);
   }
 
   /** Lesson badge under the hull bar, e.g. "INTRO DRONES" (green), "PRACTICE FULL PATROL" (yellow), "MASTERY" (red). */
@@ -86,6 +94,14 @@ export class Hud {
     }
   }
 
+  /** `RESCUED n` under the coach line, once the first pocket has shown up. */
+  setRescue(n: number, seen: number): void {
+    const label = seen > 0 ? `RESCUED ${n}` : '';
+    if (label === this.rescueLabel) return;
+    this.rescueLabel = label;
+    this.rescueText.setText(label).setVisible(label !== '');
+  }
+
   setKills(n: number): void {
     this.kills.setText('KILLS ' + n);
   }
@@ -108,6 +124,11 @@ export class Hud {
     g.fillStyle(0x4a5470, 1).fillRect(100 + a, 6, l - a, 5);
     g.fillStyle(0xff9628, 1).fillRect(100 + l, 6, bw - l, 5);
     g.fillStyle(0xffffff, 1).fillRect(100 + Math.round((bw * s.cyclePos) / CYC) - 1, 3, 2, 11);
+    // Pace gauge: a bar from blue (brake) through grey to orange (push) with a marker at the lever.
+    g.fillStyle(0x14141e, 1).fillRect(129, 23, 62, 6);
+    g.fillStyle(0x2a6a8a, 1).fillRect(130, 24, 30, 4);
+    g.fillStyle(0x8a4a1a, 1).fillRect(160, 24, 30, 4);
+    g.fillStyle(0xffffff, 1).fillRect(130 + Math.round(Math.max(0, Math.min(1, s.lever)) * 58), 22, 2, 8);
     if (this.boss) {
       const b = this.boss;
       g.fillStyle(0x14141e, 1).fillRect(79, 167, 162, 6);

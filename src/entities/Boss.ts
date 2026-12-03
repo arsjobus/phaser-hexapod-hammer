@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { GY } from '../config';
+import { FLYER_MIN_Y, GY } from '../config';
 import { RIGS, openKey, type BossDef, type RigDef } from '../data/bosses';
 import type { Particles } from '../systems/particles';
 import { BossBrain, type BossCtx, type BossEvents } from './bossBrain';
@@ -56,6 +56,10 @@ export class Boss {
   private burst: 'open' | 'close' | null = null;
   private fxT = 0;
   private dustPx = 0;
+  /** How far the terrain lifts (or lowers) the rig from where its brain puts it, px. */
+  private yOff = 0;
+  /** 0..1 while it is blowing up: the plating chars and the hull shudders. */
+  deathT = 0;
   private readonly tint: number;
 
   private constructor(
@@ -99,7 +103,7 @@ export class Boss {
 
   /** Vertical centre of the hit box. */
   get cy(): number {
-    return this.rig.ground ? this.brain.y - this.rig.box.h / 2 : this.brain.y;
+    return this.rig.ground ? this.brain.y + this.yOff - this.rig.box.h / 2 : this.brain.y + this.yOff;
   }
 
   /** Is the boss on screen and in play (it cannot be hit while it is still walking in off screen)? */
@@ -129,8 +133,14 @@ export class Boss {
     if (ev.lunged) this.struck = false;
     const s = this.sprite;
     this.kick = Math.max(0, this.kick - c.dt * 18);
-    const x = (c.snap ? Math.round(this.brain.x) : this.brain.x) + (c.snap ? Math.round(this.kick) : this.kick);
-    const y = c.snap ? Math.round(this.brain.y) : this.brain.y;
+    // Terrain: walkers stand on it, flyers rise over hills (never into the HUD).
+    if (c.groundAt) {
+      const g = c.groundAt(this.brain.x);
+      this.yOff = this.rig.ground ? g - GY : Math.max(FLYER_MIN_Y - this.brain.y, Math.min(0, g - GY));
+    }
+    const shudder = this.dying ? (Math.random() - 0.5) * 2 * this.deathT * 1.6 : 0;
+    const x = (c.snap ? Math.round(this.brain.x) : this.brain.x) + (c.snap ? Math.round(this.kick + shudder) : this.kick + shudder);
+    const y = c.snap ? Math.round(this.brain.y + this.yOff) : this.brain.y + this.yOff;
     s.setPosition(x, y);
 
     // Ground rigs: the legs follow the ground, so they run backwards while the boss stands against the scroll.
@@ -148,6 +158,7 @@ export class Boss {
     this.flash = Math.max(0, this.flash - c.dt);
     if (this.flash > 0) s.setTintFill(0xffffff);
     else if (this.brain.telegraph && Math.floor(c.time / 90) % 2 === 0) s.setTintFill(0xff5040);
+    else if (this.dying) s.setTint(mix(this.tint, 0x1a1018, this.deathT * 0.8));
     else if (this.enraged && !this.dying) s.setTint(mix(this.tint, 0xff7060, 0.18 + 0.16 * Math.sin(c.time / 140)));
     else s.setTint(this.tint);
 
@@ -165,7 +176,7 @@ export class Boss {
 
   /** World position of a rig point given as an offset from the feet / centre (+dx is the boss's BACK). */
   private point(p: { dx: number; dy: number }): { x: number; y: number } {
-    return { x: this.sprite.x + p.dx, y: this.brain.y + p.dy };
+    return { x: this.sprite.x + p.dx, y: this.brain.y + this.yOff + p.dy };
   }
 
   /**
@@ -198,7 +209,7 @@ export class Boss {
       this.dustPx += gs * 0.07;
       if (this.dustPx > (big ? 7 : 5)) {
         this.dustPx = 0;
-        fx.puff(this.sprite.x + (Math.random() - 0.5) * r.box.w * 0.9, GY - 1, 1, 0xb89aa8, 14);
+        fx.puff(this.sprite.x + (Math.random() - 0.5) * r.box.w * 0.9, this.brain.y + this.yOff - 1, 1, 0xb89aa8, 14);
       }
     }
     // Open plating: sparks jump off the exposed core.
@@ -230,7 +241,7 @@ export class Boss {
 
   /** Where its bolts leave the barrel. */
   muzzle(): { x: number; y: number } {
-    return { x: this.brain.x + this.rig.muzzle.dx, y: this.brain.y + this.rig.muzzle.dy };
+    return { x: this.brain.x + this.rig.muzzle.dx, y: this.brain.y + this.yOff + this.rig.muzzle.dy };
   }
 
   /** Touching the hexapod's shield during a lunge (only until it has struck once). */

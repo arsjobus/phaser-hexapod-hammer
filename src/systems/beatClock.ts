@@ -38,6 +38,16 @@ export class BeatClock {
     this.music.bind(music);
   }
 
+  /** Pause: freeze the clock together with the music (see MusicClock.hold). */
+  hold(): void {
+    this.music.hold();
+  }
+
+  /** Resume: the beat carries on exactly where it stopped. */
+  release(): void {
+    this.music.release();
+  }
+
   /** What the clock is doing (source, reported latency, applied offset) for the debug overlay. */
   info(): ClockInfo {
     return this.music.info();

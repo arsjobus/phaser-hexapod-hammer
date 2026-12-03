@@ -20,9 +20,10 @@ export interface PadFrame {
   navUp: boolean; // d-pad up or left stick up (menus)
   navDown: boolean; // d-pad down or left stick down (menus)
   cancel: boolean; // B (menus: back)
+  pause: boolean; // Start (during play: pause)
 }
 
-const IDLE: PadFrame = { connected: false, nudge: 0, aimRate: 0, aimAngle: null, confirm: false, restart: false, mute: false, pixel: false, pickL: false, pickR: false, navUp: false, navDown: false, cancel: false };
+const IDLE: PadFrame = { connected: false, nudge: 0, aimRate: 0, aimAngle: null, confirm: false, restart: false, mute: false, pixel: false, pickL: false, pickR: false, navUp: false, navDown: false, cancel: false, pause: false };
 
 /** Standard-mapping gamepad (Xbox / DualShock layout) read through Phaser's gamepad plugin (enabled in main.ts). */
 export class PadInput {
@@ -62,6 +63,7 @@ export class PadInput {
       navUp: this.edge('navUp', !!pad.up || pad.leftStick.y < -0.6),
       navDown: this.edge('navDown', !!pad.down || pad.leftStick.y > 0.6),
       cancel: this.edge('cancel', !!pad.B),
+      pause: this.edge('pause', start),
     };
   }
 }

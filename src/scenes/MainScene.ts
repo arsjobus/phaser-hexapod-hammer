@@ -7,12 +7,33 @@
    What is fired and which enemies come is decided by the lesson of the current cycle of the current level
    (src/data/levels.ts builds each level from the lessons in src/data/curriculum.ts).                                     */
 import Phaser from 'phaser';
-import { BARRAGE_REPAIR, BEAT, BEST_KEY, CYCLE_BEATS, FIRE_LEAD, GY, H, MAX_ENEMIES, START_AT, W } from '../config';
+import {
+  BARRAGE_REPAIR,
+  BEAT,
+  BEST_KEY,
+  BOSS_DEATH_TIME,
+  CYCLE_BEATS,
+  FIRE_LEAD,
+  FOOT_SPAN,
+  GY,
+  H,
+  MAX_ENEMIES,
+  MAX_JOINED,
+  PACE_MAX,
+  PACE_MIN,
+  PUSH_BONUS,
+  RESCUE_REPAIR,
+  SLOPE_DRAG,
+  START_AT,
+  VICTORY_DELAY,
+  W,
+} from '../config';
 import { patternOf } from '../data/beatmap';
 import { STAGE_TINT, validateCurriculum, type Lesson } from '../data/curriculum';
 import { bossDef, validateBosses } from '../data/bosses';
 import { convoyLabel, validateCheers } from '../data/convoy';
 import { LEVELS, buildLevel, validateLevels, type Gate, type Level } from '../data/levels';
+import { PROPS, RUBBLE_KEY } from '../data/props';
 import { WAVES, validateWaves } from '../data/waves';
 import { Boss } from '../entities/Boss';
 import type { BossShot } from '../entities/bossBrain';
@@ -21,6 +42,8 @@ import { Convoy } from '../entities/Convoy';
 import { Enemy } from '../entities/Enemy';
 import type { BrainCtx } from '../entities/enemyBrain';
 import { EnemyShot } from '../entities/EnemyShot';
+import { Prop } from '../entities/Prop';
+import { Survivor } from '../entities/Survivor';
 import { HULL_CY, Hexapod, type Contact } from '../entities/Hexapod';
 import { BeatClock } from '../systems/beatClock';
 import { BeatFx } from '../systems/beatFx';
@@ -32,12 +55,17 @@ import { Particles } from '../systems/particles';
 import { rankFor, unlockLevels, unlockedLevels } from '../systems/progress';
 import { ScrollSystem } from '../systems/scroll';
 import { ShieldFx } from '../systems/shieldFx';
+import { Terrain } from '../systems/terrain';
+import { TerrainView } from '../systems/terrainView';
+import { WorldPlan, type Spawn } from '../systems/worldPlan';
 import { WaveDirector, type SpawnOrder } from '../systems/waves';
 import type { Keys, Mode } from '../types';
 import { Coach } from '../ui/Coach';
+import { Controls } from '../ui/Controls';
 import { DebugOverlay } from '../ui/DebugOverlay';
 import { Hud } from '../ui/Hud';
 import { Menu } from '../ui/Menu';
+import type { PauseData } from './PauseScene';
 
 type BitmapText = Phaser.GameObjects.BitmapText;
 
@@ -60,10 +88,26 @@ export class MainScene extends Phaser.Scene {
   private bossCycle = 0;
   private bossBoomT = 0;
   private bossDyingT = 0;
+  private bossDyingTotal = BOSS_DEATH_TIME;
   private spawnedGates = new Set<number>();
   private finishing = false;
   private sawBarrage = false;
   private leaving = false;
+  // Phase 7.6
+  private terrain!: Terrain;
+  private terrainView!: TerrainView;
+  private plan!: WorldPlan;
+  private controls!: Controls;
+  private props: Prop[] = [];
+  private rubble: { wx: number; sprite: Phaser.GameObjects.Image }[] = [];
+  private survivors: Survivor[] = [];
+  private pockets: { slab: Prop; folk: Survivor[]; marker: BitmapText }[] = [];
+  private rescued = 0;
+  private seen = 0;
+  private paused = false;
+  private pauseCooldown = 0;
+  private victory = false;
+  private victoryT = 0;
   private aimSource: 'pointer' | 'manual' = 'pointer';
   private convoy?: Convoy;
   private menu?: Menu;
@@ -120,15 +164,20 @@ export class MainScene extends Phaser.Scene {
     // The ground is the one background layer that is NOT pinned to the screen: it rides the camera shake together
     // with the hexapod, enemies and particles, so the feet can never visibly lift off it. It is oversized to cover
     // the shake margin (the sky/skylines stay put, which reads as the world rumbling against the horizon).
-    const ground = this.add.tileSprite(-8, GY, W + 16, H - GY + 8, 'ground').setOrigin(0).setDepth(3).setTint(pal.ground);
+    // Phase 7.6: it is a polyline of angular slopes (systems/terrain.ts) drawn by the TerrainView.
+    this.terrain = new Terrain(this.level.def.terrain);
+    this.terrainView = new TerrainView(this, this.terrain, pal.ground);
+    this.plan = new WorldPlan(this.level.def.world, this.terrain, this.level.def.terrain.seed);
 
     // Scene instances are reused on restart, so reset all run state here.
-    this.scroll = new ScrollSystem().addLayer(far, 0.12).addLayer(mid, 0.35).addLayer(ground, 1);
+    this.scroll = new ScrollSystem().addLayer(far, 0.12).addLayer(mid, 0.35).addLayer(this.terrainView.tile, 1);
+    this.terrainView.update(0, isPixelPerfect());
     this.hexapod = new Hexapod(this);
     this.convoy = new Convoy(this, this.level.def.convoy, this.hexapod.x);
     this.menu = undefined;
     this.ov = [];
     this.particles = new Particles(this);
+    this.particles.groundAt = this.groundAt;
     this.beats = new BeatClock(this.sound);
     this.bullets = [];
     this.enemies = [];
@@ -150,6 +199,17 @@ export class MainScene extends Phaser.Scene {
     this.finishing = false;
     this.sawBarrage = false;
     this.leaving = false;
+    this.props = [];
+    this.rubble = [];
+    this.survivors = [];
+    this.pockets = [];
+    this.rescued = 0;
+    this.seen = 0;
+    this.paused = false;
+    this.pauseCooldown = 0;
+    this.victory = false;
+    this.victoryT = 0;
+    this.bossDyingTotal = BOSS_DEATH_TIME;
     this.aimSource = 'pointer';
     this.fodderLesson = '';
     this.shake = 0;
@@ -174,14 +234,19 @@ export class MainScene extends Phaser.Scene {
     const kb = this.input.keyboard;
     if (!kb) throw new Error('Keyboard input is unavailable');
     this.keys = kb.addKeys('A,D,LEFT,RIGHT,UP,DOWN,SPACE,R,M,P,F2') as Keys;
-    this.input.on('pointermove', () => {
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (this.controls?.captures(p)) return; // a finger on BRAKE / PUSH is not aiming
       this.moved = true;
       this.aimSource = 'pointer'; // the last aim device used wins: moving the mouse hands the turret back to it
     });
     // Until the first click / key the browser may keep audio locked (a pad press does not unlock it), so in that case
     // a small card waits for one; otherwise the level starts as soon as it loads (the menus already got the click).
-    this.input.on('pointerdown', () => {
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       if (!this.started) this.begin();
+      else if (p.wasTouch && !this.controls?.captures(p)) {
+        this.moved = true; // a tap on the field aims there
+        this.aimSource = 'pointer';
+      }
     });
     onKey(kb, 'SPACE', () => {
       if (!this.started) this.begin();
@@ -189,9 +254,10 @@ export class MainScene extends Phaser.Scene {
     onKey(kb, 'R', () => {
       if (this.started && !this.leaving) this.go(this.levelIdx);
     });
-    onKey(kb, 'ESC', () => {
-      if (this.started && !this.leaving && !this.menu) this.toMenu('LevelSelect');
-    });
+    onKey(kb, 'ESC', () => this.pauseGame());
+    onKey(kb, 'T', () => this.coach.say('TOUCH BUTTONS ' + (this.controls.toggle() ? 'ON' : 'OFF'), 1.5, 0xffe9a8));
+    this.events.off('pause', this.onPaused, this).off('resume', this.onResumed, this);
+    this.events.on('pause', this.onPaused, this).on('resume', this.onResumed, this);
     onKey(kb, 'P', () => this.togglePixelPerfect());
     onKey(kb, 'M', () => {
       this.sound.mute = !this.sound.mute;
@@ -200,6 +266,7 @@ export class MainScene extends Phaser.Scene {
 
     this.hud = new Hud(this, this.best);
     this.coach = new Coach(this);
+    this.controls = new Controls(this, () => this.pauseGame());
     this.debug = new DebugOverlay(this);
     this.dim = this.add.rectangle(0, 0, W, H, 0x0b0614, 0.6).setOrigin(0).setScrollFactor(0).setDepth(30).setVisible(false);
     if ((this.sound as { locked?: boolean }).locked) {
@@ -210,9 +277,9 @@ export class MainScene extends Phaser.Scene {
         this.label(160, 72, def.blurb, 1, 0xb8c0d8),
         this.label(160, 82, convoyLabel(def.convoy), 1, 0x5ad66f),
         this.label(160, 102, 'CLICK, SPACE OR ENTER TO DEPLOY', 1),
-        this.label(160, 122, 'A D NUDGE   UP DOWN OR MOUSE AIM', 1, 0xb8c0d8),
+        this.label(160, 122, 'A D BRAKE AND PUSH   UP DOWN OR MOUSE AIM', 1, 0xb8c0d8),
         this.label(160, 130, 'PAD: LEFT STICK MOVE  RIGHT STICK AIM', 1, 0xb8c0d8),
-        this.label(160, 138, 'M MUTE   R RESTART   ESC LEVEL SELECT   F2 DEBUG', 1, 0xb8c0d8),
+        this.label(160, 138, 'M MUTE  R RESTART  ESC PAUSE  T TOUCH  F2 DEBUG', 1, 0xb8c0d8),
       ];
     } else this.begin();
   }
@@ -256,6 +323,7 @@ export class MainScene extends Phaser.Scene {
     // START_AT (3.33 s = one red segment) behind the game and the raid fire was heard after the red had ended.
     this.music.play({ seek: START_AT });
     this.coach.say(`LEVEL ${this.levelIdx + 1}: ${this.level.def.name}`, 3);
+    if (this.levelIdx < 3) this.time.delayedCall(3400, () => !this.dead && !this.won && this.coach.say('BRAKE FOR SURVIVORS. PUSH FOR BONUS.', 3.5, 0xffe9a8));
   }
 
   /** `accent`: a light shot that lands on a kick of the beat map gets the bigger flash and a harder recoil. */
@@ -276,7 +344,10 @@ export class MainScene extends Phaser.Scene {
       this.particles.add({ s: c, vx: -(20 + Math.random() * 30), vy: -(40 + Math.random() * 40), g: 320, life: 0.7, fade: true });
       this.shake = Math.max(this.shake, 2.2);
       hx.recoil(4);
-      if (Math.random() < 0.5) this.particles.puff(hx.footX(Math.floor(Math.random() * 6)), GY - 1, 1, 0xb89aa8, 25);
+      if (Math.random() < 0.5) {
+        const f = hx.footPoint(Math.floor(Math.random() * 6));
+        this.particles.puff(f.x, f.y - 1, 1, 0xb89aa8, 25);
+      }
     } else hx.recoil(accent ? 2.5 : 1.5);
   }
 
@@ -302,11 +373,13 @@ export class MainScene extends Phaser.Scene {
     const hx = this.hexapod;
     this.hitHexapod(e.def.slamDmg ?? 8, hx.contact(e.x, e.cy, e.def.box.w / 2, e.def.box.h / 2) ?? hx.contactToward(e.x, e.cy));
     this.shake = Math.max(this.shake, 3);
-    this.particles.puff(e.x - 12, GY - 1, 6, 0xb89aa8, 45);
+    this.particles.puff(e.x - 12, this.groundAt(e.x - 12) - 1, 6, 0xb89aa8, 45);
   }
 
   private kill(e: Enemy): void {
-    this.score += e.def.score;
+    // Pushing forward pays: up to x1.5 at the end of the lever.
+    const push = 1 + PUSH_BONUS * Math.max(0, this.hexapod.lever - 0.5) * 2;
+    this.score += Math.max(1, Math.round(e.def.score * push));
     const big = e.def.box.w >= 28;
     const b = this.add
       .sprite(e.sprite.x, e.def.ground ? e.sprite.y - e.def.box.h / 2 : e.sprite.y, 'boom')
@@ -326,7 +399,7 @@ export class MainScene extends Phaser.Scene {
    * the shield first - only what is left over reaches the hull.
    */
   private hitHexapod(n: number, c: Contact): void {
-    if (this.dead) return;
+    if (this.dead || this.victory) return; // once the last boss is down the hexapod is untouchable
     const hx = this.hexapod;
     this.shieldFx.impact(c, hx.shield > 0);
     const r = hx.takeHit(Math.max(1, Math.round(n * this.lesson.dmgScale)));
@@ -372,7 +445,8 @@ export class MainScene extends Phaser.Scene {
   private killBoss(b: Boss): void {
     b.hp = 0;
     b.dying = true;
-    this.bossDyingT = 1.5;
+    this.bossDyingTotal = b.mini ? BOSS_DEATH_TIME * 0.55 : BOSS_DEATH_TIME;
+    this.bossDyingT = this.bossDyingTotal;
     this.bossBoomT = 0;
     this.score += b.mini ? 10 : 25;
     this.coach.say(b.mini ? 'MINI-BOSS DOWN!' : 'BOSS DOWN! HOLD ON FOR THE BARRAGE', 3, 0xffd25a);
@@ -380,25 +454,59 @@ export class MainScene extends Phaser.Scene {
     if (!b.mini) this.finishing = true; // the next barrage ends the level, and nothing new is spawned for it
   }
 
-  /** The blow-up: a string of explosions over the hull of the boss, then one big one. */
+  /**
+   * The blow-up (Phase 7.6): the boss shudders and chars while a string of explosions walks over its hull, faster and bigger
+   * the closer it gets to the end; then a flash, a ring of shock, a cloud of burning chunks and a few huge blasts. The level
+   * does not end until this is over (see `startVictory`).
+   */
   private bossDeath(b: Boss, dt: number): void {
     this.bossDyingT -= dt;
     this.bossBoomT -= dt;
+    const prog = 1 - Math.max(0, this.bossDyingT) / this.bossDyingTotal;
+    b.deathT = prog;
     const w = b.rig.box.w;
     const h = b.rig.box.h;
-    if (this.bossBoomT <= 0) {
-      this.bossBoomT = 0.1;
-      this.boom(b.x + (Math.random() - 0.5) * w, b.cy + (Math.random() - 0.5) * h, Math.random() < 0.4 ? 2 : 1);
-      this.shake = Math.max(this.shake, 2.5);
+    if (this.bossBoomT <= 0 && this.bossDyingT > 0) {
+      this.bossBoomT = 0.17 - 0.12 * prog;
+      const x = b.x + (Math.random() - 0.5) * w;
+      const y = b.cy + (Math.random() - 0.5) * h;
+      this.boom(x, y, Math.random() < 0.2 + 0.4 * prog ? 2 : 1);
+      this.particles.sparks(x, y, 4, 0xffd25a, 70);
+      if (Math.random() < 0.6) this.particles.smoke(x, y, 0, 0x15101c, 1.3);
+      this.shake = Math.max(this.shake, 1.5 + 2.5 * prog);
     }
     if (this.bossDyingT <= 0) {
+      const big = !b.mini;
+      this.cam.flash(big ? 320 : 180, 255, 236, 190);
+      for (let i = 0; i < (big ? 5 : 3); i++) this.boom(b.x + (Math.random() - 0.5) * w * 0.8, b.cy + (Math.random() - 0.5) * h * 0.8, 3);
       this.boom(b.x, b.cy, 3);
+      const ring = this.add.circle(b.x, b.cy, 6).setStrokeStyle(2, 0xffe9a8).setDepth(9.5);
+      this.tweens.add({ targets: ring, scale: big ? 12 : 7, alpha: 0, duration: 560, onComplete: () => ring.destroy() });
+      this.particles.debris(b.x, b.cy, big ? 40 : 18, [0x4a5470, 0x7884a0, 0xff9628, 0xffd25a, 0x2a2430], 120, 150);
       this.particles.puff(b.x, b.cy, 14, 0xffd25a, 70);
-      this.shake = Math.max(this.shake, 5);
+      for (let i = 0; i < 8; i++) this.particles.smoke(b.x + (Math.random() - 0.5) * w, b.cy + (Math.random() - 0.5) * h, 0, 0x15101c, 1.6);
+      this.shake = Math.max(this.shake, big ? 7 : 4);
       b.destroy();
       this.boss = undefined;
       this.hud.setBoss(null);
     }
+  }
+
+  /**
+   * The last boss is gone and the finishing barrage is over (Phase 7.6): the field goes quiet for a moment before the card.
+   * Whatever is still alive goes up in a chain of blasts, nothing can hurt the hexapod, the music fades, the convoy cheers.
+   */
+  private startVictory(): void {
+    this.victory = true;
+    this.victoryT = VICTORY_DELAY;
+    this.coach.say('LEVEL CLEAR!', VICTORY_DELAY, 0x5ad66f);
+    this.convoy?.cheer('win', true);
+    this.enemies.forEach((e, i) => this.time.delayedCall(60 + i * 70, () => !e.dead && this.kill(e)));
+    for (const sh of this.shots) {
+      this.particles.puff(sh.sprite.x, sh.sprite.y, 3, 0xffd25a, 30);
+      sh.destroy();
+    }
+    if (this.music) this.tweens.add({ targets: this.music, volume: 0, duration: VICTORY_DELAY * 900 });
   }
 
   /** Fodder types the current lesson has introduced (only crawlers and drones are ever fodder). */
@@ -410,6 +518,195 @@ export class MainScene extends Phaser.Scene {
       this.fodder = set.size > 0 ? [...set] : ['crawler'];
     }
     return this.fodder;
+  }
+
+  // ---------- terrain, set pieces and rescues (Phase 7.6)
+
+  /** Ground height (screen y) at a screen x: the terrain under the current scroll position. */
+  private readonly groundAt = (x: number): number => GY + (this.terrain ? this.terrain.offsetAt(x + this.scroll.distance) : 0);
+
+  /** Put one planned set piece into the world (it appears just beyond the right edge and scrolls in with the ground). */
+  private addWorld(sp: Spawn): void {
+    const pal = this.level.def.palette;
+    if (sp.type === 'rubble') {
+      const img = this.add
+        .image(sp.wx, GY + this.terrain.offsetAt(sp.wx) + 1, RUBBLE_KEY, sp.frame)
+        .setOrigin(0.5, 1)
+        .setDepth(4.9)
+        .setTint(pal.ground);
+      this.rubble.push({ wx: sp.wx, sprite: img });
+    } else if (sp.type === 'prop') {
+      const p = new Prop(this, sp.kind, sp.wx, this.terrain, undefined, PROPS[sp.kind].ruin ? pal.mid : undefined);
+      p.topples = sp.topple;
+      this.props.push(p);
+    } else {
+      // A rescue pocket: a ruin behind, a slab over the survivors in front of it.
+      this.props.push(new Prop(this, sp.ruin, sp.wx + 8, this.terrain, undefined, pal.mid));
+      const slab = new Prop(this, 'slab', sp.wx, this.terrain, sp.slabHp);
+      this.props.push(slab);
+      const folk: Survivor[] = [];
+      for (let i = 0; i < sp.folk; i++) folk.push(new Survivor(this, sp.wx - (sp.folk - 1) * 3 + i * 6, this.rescued + this.seen + i));
+      this.survivors.push(...folk);
+      this.seen += sp.folk;
+      const marker = this.add.bitmapText(sp.wx, 0, 'px', '!').setOrigin(0.5, 1).setScale(2).setTint(0xffd25a).setDepth(24);
+      this.pockets.push({ slab, folk, marker });
+    }
+  }
+
+  /** Everything standing in the world: scroll it, topple what is due, run the survivors, drop what has gone past. */
+  private updateWorld(dt: number, time: number, snap: boolean): void {
+    const dist = this.scroll.distance;
+    for (const sp of this.plan.take(dist + W + 40)) this.addWorld(sp);
+    const hx = this.hexapod;
+    for (const p of this.props) {
+      p.update(dist, snap, dt);
+      const x = p.x(dist);
+      // A tower that was already leaning gives way as the hexapod walks by.
+      if (p.topples && !p.wrecked && x < hx.x + 130) {
+        p.topples = false;
+        this.propDestroyed(p, false);
+      }
+      // Dust keeps drifting off a fresh heap.
+      if (p.settling > 0 && Math.random() < 0.5) this.particles.puff(x + (Math.random() - 0.5) * p.def.box.w, p.baseY - 2, 1, 0xb89aa8, 24);
+    }
+    for (const r of this.rubble) {
+      const x = r.wx - dist;
+      r.sprite.setX(snap ? Math.round(x) : x).setY(GY + (snap ? Math.round(this.terrain.offsetAt(r.wx)) : this.terrain.offsetAt(r.wx)) + 1);
+    }
+    const joinX = (this.convoy?.leadX ?? 36) + 8;
+    for (const s of this.survivors) {
+      s.update(dt, time, dist, this.groundAt, joinX, snap);
+      if (s.state === 'joined') {
+        if (this.rescued < MAX_JOINED) this.convoy?.join(s.x(dist), s.tint);
+        this.rescued++;
+        const fixed = hx.repair(RESCUE_REPAIR);
+        this.coach.say(fixed > 0 ? `RESCUED! MEDICS PATCH THE HULL +${fixed}` : 'RESCUED!', 2, 0x5ad66f);
+        s.destroy();
+      } else if (s.state === 'lost') s.destroy();
+    }
+    this.survivors = this.survivors.filter((s) => s.state !== 'joined' && s.state !== 'lost');
+    // The blinking "!" over a pocket that still has people under it.
+    for (const pk of this.pockets) {
+      const left = pk.folk.some((f) => f.state === 'trapped');
+      const sx = pk.slab.x(dist);
+      pk.marker.setVisible(left && sx < W + 6 && sx > -8 && Math.floor(time / 250) % 2 === 0);
+      pk.marker.setPosition(snap ? Math.round(sx) : sx, pk.slab.baseY - pk.slab.def.frame[1] - 3 + Math.round(Math.sin(time / 180) * 1.5));
+      if (!left || sx < -30) pk.marker.destroy();
+    }
+    this.pockets = this.pockets.filter((pk) => pk.marker.active);
+    // Drop what has scrolled off the left.
+    this.props = this.props.filter((p) => {
+      if (p.x(dist) > -p.def.frame[0] - 20) return true;
+      p.destroy();
+      return false;
+    });
+    this.rubble = this.rubble.filter((r) => {
+      if (r.wx - dist > -30) return true;
+      r.sprite.destroy();
+      return false;
+    });
+  }
+
+  /** A prop or building ran out of hit points. `byPlayer` is false for a tower that falls by itself. */
+  private propDestroyed(p: Prop, byPlayer = true): void {
+    const d = p.def;
+    const dist = this.scroll.distance;
+    const x = p.x(dist);
+    const y = p.cy();
+    if (byPlayer) this.score += d.score;
+    p.wreck();
+    if (d.ruin) {
+      // A building comes down: dust along its whole width, a rain of rubble, a long shudder, and the walkers under it are crushed.
+      p.settling = 1.4;
+      const w = d.box.w;
+      this.particles.debris(x, p.baseY - d.box.h * 0.6, 26, d.debris, 55, 130);
+      for (let i = 0; i < 12; i++) this.particles.puff(x + (Math.random() - 0.5) * w, p.baseY - 2, 2, 0xb89aa8, 45);
+      for (let i = 0; i < 8; i++) this.particles.smoke(x + (Math.random() - 0.5) * w, p.baseY - Math.random() * d.box.h * 0.7, 0, 0x6a5878, 1.5);
+      this.shake = Math.max(this.shake, 4.5);
+      for (const e of this.enemies) if (!e.dead && e.def.ground && Math.abs(e.x - x) < w / 2 + 4) this.crush(e, 8);
+    } else {
+      this.particles.debris(x, y, d.blast ? 16 : 10, d.debris, 60, 90);
+      this.particles.puff(x, p.baseY - 2, 4, 0xb89aa8, 40);
+      this.shake = Math.max(this.shake, d.blast ? 3 : 1);
+    }
+    if (d.blast) this.explode(x, y, d.blast.r, d.blast.dmg);
+    if (p.kind === 'slab') this.freePocket(p);
+  }
+
+  private crush(e: Enemy, dmg: number): void {
+    e.hurt(dmg);
+    if (e.hp <= 0) this.kill(e);
+  }
+
+  /** An explosive prop goes up: everything inside the radius is hurt, and other barrels chain. */
+  private explode(x: number, y: number, r: number, dmg: number): void {
+    this.boom(x, y, 2);
+    this.cam.flash(80, 255, 220, 160);
+    this.particles.sparks(x, y, 10, 0xffd25a, 90);
+    for (const e of this.enemies) if (!e.dead && Math.hypot(e.x - x, e.cy - y) < r + e.def.box.w / 2) this.crush(e, dmg);
+    const b = this.boss;
+    if (b && b.targetable && Math.hypot(b.x - x, b.cy - y) < r + b.rig.box.w / 2) {
+      b.hurt(dmg);
+      if (b.hp <= 0 && !b.dying) this.killBoss(b);
+    }
+    const dist = this.scroll.distance;
+    for (const p of this.props) if (!p.wrecked && !p.def.ruin && Math.hypot(p.x(dist) - x, p.cy() - y) < r && p.hurt(3)) this.propDestroyed(p);
+  }
+
+  /** The slab is gone: the people under it hop for joy and run for the convoy. */
+  private freePocket(slab: Prop): void {
+    const pk = this.pockets.find((q) => q.slab === slab);
+    if (!pk) return;
+    pk.folk.forEach((f) => f.free());
+    this.coach.say(pk.folk.length > 1 ? 'FREE! THEY RUN FOR THE CONVOY' : 'FREE! RUN FOR THE CONVOY', 2.2, 0xffe9a8);
+    this.convoy?.cheer('mini', true);
+  }
+
+  /** The ground under the hexapod's feet: height (smoothed over its footprint) and slope, for the rig. */
+  private hexGround(): { y: number; angle: number } {
+    const x = this.hexapod.x;
+    const l = this.groundAt(x - FOOT_SPAN);
+    const c = this.groundAt(x);
+    const r = this.groundAt(x + FOOT_SPAN);
+    return { y: l * 0.25 + c * 0.5 + r * 0.25, angle: Math.atan2(r - l, FOOT_SPAN * 2) };
+  }
+
+  // ---------- pause (Phase 7.6)
+
+  /** The scene is paused: stop the music and freeze the beat clock with it. */
+  private readonly onPaused = (): void => {
+    this.beats.hold();
+    this.sound.pauseAll();
+  };
+
+  private readonly onResumed = (): void => {
+    this.sound.resumeAll();
+    this.beats.release();
+  };
+
+  /** ESC / Start / the PAUSE button: freeze everything and open the overlay (CONTINUE or MAIN MENU). */
+  private pauseGame(): void {
+    if (this.paused || !this.started || this.dead || this.won || this.leaving || this.menu || this.pauseCooldown > 0) return;
+    this.paused = true;
+    this.controls.reset();
+    this.scene.pause();
+    const data: PauseData = { onResume: () => this.resumeGame(), onQuit: () => this.quitToMenu() };
+    this.scene.launch('Pause', data);
+  }
+
+  private resumeGame(): void {
+    if (!this.paused) return;
+    this.paused = false;
+    this.pauseCooldown = 0.4; // the press that closed the overlay must not open it again
+    this.scene.stop('Pause');
+    this.scene.resume();
+  }
+
+  private quitToMenu(): void {
+    this.paused = false;
+    this.scene.stop('Pause');
+    this.scene.resume(); // wakes the audio up before the music is stopped
+    this.toMenu('Start');
   }
 
   /** Dim the screen and stack a results card: `lines` are [y, text, scale, tint]; `menu` is the button list under it. */
@@ -466,6 +763,7 @@ export class MainScene extends Phaser.Scene {
         [68, `${this.levelIdx + 1}/${LEVELS.length} ${this.level.def.name}`, 1, 0xffd25a],
         [80, 'KILLS ' + this.score, 2, 0xffffff],
         [96, `HULL ${hull}%   RANK ${rankFor(hull)}`, 2, 0xffffff],
+        ...(this.seen > 0 ? ([[108, `RESCUED ${this.rescued} OF ${this.seen}`, 1, 0x5ad66f]] as [number, string, number, number][]) : []),
       ],
       118,
       items,
@@ -484,30 +782,37 @@ export class MainScene extends Phaser.Scene {
 
     // ---------- gamepad: mute / pixel on every screen; confirm unlocks the audio card; the card menus read the pad too
     const pf = this.pad.poll();
+    this.pauseCooldown = Math.max(0, this.pauseCooldown - dt);
     if (pf.mute) this.sound.mute = !this.sound.mute;
     if (pf.pixel) this.togglePixelPerfect();
     if (!this.started && pf.confirm) this.begin();
     if (pf.restart && this.started && !this.menu) this.go(this.levelIdx);
+    if (pf.pause && this.started) this.pauseGame();
     this.menu?.update(dt, pf);
     if (this.leaving) return;
     const hx = this.hexapod;
     if (this.dead || this.won) {
       // The results card: the convoy keeps celebrating (or ducking) behind it.
-      this.convoy?.update({ dt, time, hexX: hx.x, scroll: 0, planted: true, snap });
+      this.convoy?.update({ dt, time, hexX: hx.x, scroll: 0, planted: true, snap, groundAt: this.groundAt });
       return;
     }
     if (!this.started) {
-      this.hud.draw({ started: false, hp: hx.hp, shield: hx.shield, recharging: false, time, mode: 'move', cyclePos: 0, beatFrac: 0, warn: false, beatsToLatch: 0 });
+      this.hud.draw({ started: false, hp: hx.hp, shield: hx.shield, recharging: false, time, mode: 'move', cyclePos: 0, beatFrac: 0, warn: false, beatsToLatch: 0, lever: 0.5 });
       return;
     }
 
     // ---------- music clock -> beat, bar, phase
     const beat = this.beats.update(dt);
     const { mode, p } = beat;
-    // The level ends with the barrage after the boss has gone down (the boss gate loops until it is dead).
-    if (this.finishing) {
+    // The level ends with the barrage after the boss has gone down (the boss gate loops until it is dead). Phase 7.6: the card
+    // waits for the boss to finish exploding and then for a beat of quiet, so the blow-up is never cut off.
+    if (this.finishing && !this.victory) {
       if (mode === 'barrage') this.sawBarrage = true;
-      else if (this.sawBarrage) {
+      else if (this.sawBarrage && !this.boss) this.startVictory();
+    }
+    if (this.victory) {
+      this.victoryT -= dt;
+      if (this.victoryT <= 0) {
         this.win();
         return;
       }
@@ -517,7 +822,10 @@ export class MainScene extends Phaser.Scene {
     this.lesson = this.level.lessonAt(beat.cycle);
     if (planted !== this.lastPlanted) {
       // The clamp (on the drop) and the release (when the barrage ends) kick up dust; the clamp also slams the ground.
-      for (let i = 0; i < 6; i++) this.particles.puff(hx.footX(i), GY - 1, 2, 0xb89aa8, 50);
+      for (let i = 0; i < 6; i++) {
+        const f = hx.footPoint(i);
+        this.particles.puff(f.x, f.y - 1, 2, 0xb89aa8, 50);
+      }
       if (planted) this.shake = Math.max(this.shake, 3);
       this.lastPlanted = planted;
     }
@@ -538,16 +846,22 @@ export class MainScene extends Phaser.Scene {
     }
 
     // ---------- beat-reactive visuals; the latch clanks (accent beats while planting) shake the ground a little
-    const fx = this.beatFx.update(beat);
-    if (fx.edge && fx.accent && mode === 'latch' && !planted) this.shake = Math.max(this.shake, 1);
 
     // ---------- world scroll (stops while planted) + hexapod (anchored)
     // The world only moves once the feet are free again, and stops as they plant, so planted feet never slide.
     // It slows through the warning bar and the whole orange latch segment (beat.slow), so the clamp is felt coming.
+    // Pace (Phase 7.6): the lever (where the hexapod stands in its nudge range) sets the speed, slopes drag or help.
+    const pace = PACE_MIN + (PACE_MAX - PACE_MIN) * hx.lever;
+    const grade = Phaser.Math.Clamp(hx.tilt, -0.6, 0.6); // negative = climbing
+    const slopeMul = 1 + (grade > 0 ? grade * SLOPE_DRAG * 0.5 : grade * SLOPE_DRAG);
     this.scroll.snap = snap;
-    this.scroll.update(dt, planted || hx.legsPlanted, beat.slow);
+    this.scroll.update(dt, planted || hx.legsPlanted, beat.slow * pace * slopeMul);
+    this.terrainView.update(this.scroll.distance, snap);
+    const fx = this.beatFx.update(beat, this.terrainView.surface);
+    if (fx.edge && fx.accent && mode === 'latch' && !planted) this.shake = Math.max(this.shake, 1);
+    this.controls.update();
     const k = this.keys;
-    const ptr = this.input.activePointer;
+    const ptr = this.controls.aimPointer();
     // Aim: keys, d-pad and left stick turn the turret; the right stick sets its angle. Using any of them takes the
     // turret off the mouse until the mouse moves again.
     const aimRate = Phaser.Math.Clamp((k.DOWN.isDown ? 1 : 0) - (k.UP.isDown ? 1 : 0) + pf.aimRate, -1, 1);
@@ -555,12 +869,14 @@ export class MainScene extends Phaser.Scene {
     hx.update(dt, {
       planted,
       scrollSpeed: this.scroll.speed,
-      dir: Phaser.Math.Clamp((k.D.isDown || k.RIGHT.isDown ? 1 : 0) - (k.A.isDown || k.LEFT.isDown ? 1 : 0) + pf.nudge, -1, 1),
+      dir: Phaser.Math.Clamp((k.D.isDown || k.RIGHT.isDown ? 1 : 0) - (k.A.isDown || k.LEFT.isDown ? 1 : 0) + pf.nudge + this.controls.dir, -1, 1),
       aim: { point: this.aimSource === 'pointer' && this.moved ? { x: ptr.x, y: ptr.y } : null, rate: aimRate, angle: pf.aimAngle },
       snap,
+      ground: this.hexGround(),
     });
     this.shieldFx.update(dt, hx, snap);
-    this.convoy?.update({ dt, time, hexX: hx.x, scroll: this.scroll.speed, planted: planted || hx.legsPlanted, snap });
+    this.convoy?.update({ dt, time, hexX: hx.x, scroll: this.scroll.speed, planted: planted || hx.legsPlanted, snap, groundAt: this.groundAt });
+    this.updateWorld(dt, time, snap);
 
     // ---------- weapons
     if (mode === 'barrage') {
@@ -610,13 +926,14 @@ export class MainScene extends Phaser.Scene {
     }
 
     // ---------- enemies (each runs its own state machine: enter -> hold in slot -> attack on a bar line)
-    const ctx: BrainCtx = { dt, time, scroll: this.scroll.speed, runBeat: beat.runBeat, hexX: hx.x, hullY: hx.y - HULL_CY, groundY: GY, snap };
+    const ctx: BrainCtx = { dt, time, scroll: this.scroll.speed, runBeat: beat.runBeat, hexX: hx.x, hullY: hx.y - HULL_CY, groundY: GY, groundAt: this.groundAt, snap };
     for (const e of this.enemies) {
+      if (e.dead) continue; // blown up by a chain reaction (victory, barrels) since the last frame
       const ev = e.update(ctx);
       if (ev.fire) this.enemyFire(e);
       if (ev.slam) this.slam(e);
       if (ev.crashed) {
-        this.particles.puff(e.x, GY - 1, 6, 0xffd25a, 50);
+        this.particles.puff(e.x, this.groundAt(e.x) - 1, 6, 0xffd25a, 50);
         e.destroy();
         continue;
       }
@@ -630,7 +947,7 @@ export class MainScene extends Phaser.Scene {
     // ---------- the boss: armored while walking, open during the latch and the barrage
     const boss = this.boss;
     if (boss) {
-      const bev = boss.update({ dt, time, scroll: this.scroll.speed, runBeat: beat.runBeat, hexX: hx.x, exposed: mode !== 'move', snap });
+      const bev = boss.update({ dt, time, scroll: this.scroll.speed, runBeat: beat.runBeat, hexX: hx.x, exposed: mode !== 'move', snap, groundAt: this.groundAt });
       for (const shot of bev.shots) this.bossFire(boss, shot);
       boss.effects(this.particles, dt, this.scroll.speed);
       for (const w of bev.summon) this.director.inject(w, beat.runBeat);
@@ -654,7 +971,7 @@ export class MainScene extends Phaser.Scene {
 
     // ---------- enemy bolts: they burst on the shield, but any round of yours shoots them down
     for (const s of this.shots) {
-      s.update(dt);
+      s.update(dt, this.groundAt);
       if (s.dead) continue;
       const c = hx.contact(s.sprite.x, s.sprite.y, 2, 2);
       if (c) {
@@ -673,7 +990,7 @@ export class MainScene extends Phaser.Scene {
 
     // ---------- bullets
     for (const b of this.bullets) {
-      b.update(dt);
+      b.update(dt, this.groundAt);
       if (b.dead) continue;
       for (const e of this.enemies) {
         if (e.dead || b.hit.has(e) || !e.contains(b.sprite.x, b.sprite.y)) continue;
@@ -685,6 +1002,16 @@ export class MainScene extends Phaser.Scene {
           b.destroy();
           break;
         }
+      }
+      // Destructibles: crates, barrels, pylons, wrecks, slabs and the ruined buildings behind everything.
+      const dist = this.scroll.distance;
+      for (const pr of this.props) {
+        if (b.dead) break;
+        if (b.hit.has(pr) || !pr.contains(b.sprite.x, b.sprite.y, dist)) continue;
+        b.hit.add(pr);
+        this.particles.debris(b.sprite.x, b.sprite.y, 2, pr.def.debris, 30, 40);
+        if (pr.hurt(b.dmg)) this.propDestroyed(pr);
+        if (!b.pierces && !pr.def.pass) b.destroy();
       }
       const bs = this.boss;
       if (b.dead || !bs || b.hit.has(bs) || !bs.contains(b.sprite.x, b.sprite.y)) continue;
@@ -708,12 +1035,13 @@ export class MainScene extends Phaser.Scene {
     } else this.cam.setScroll((Math.random() * 2 - 1) * this.shake, (Math.random() * 2 - 1) * this.shake);
 
     this.hud.setKills(this.score);
+    this.hud.setRescue(this.rescued, this.seen);
     this.hud.setLesson(this.lesson.stage === 'gate' ? this.lesson.title : this.lesson.stage.toUpperCase() + ' ' + this.lesson.title, STAGE_TINT[this.lesson.stage]);
     this.hud.setLevel(`LV ${this.levelIdx + 1}  CYCLE ${Math.min(this.level.cycles, beat.cycle + 1)}/${this.level.cycles}`);
     const bb = this.boss;
     this.hud.setBoss(bb ? { name: bb.title, frac: Math.max(0, bb.hp / bb.maxHp), exposed: bb.exposed && !bb.dying, mini: bb.mini } : null);
     this.coach.update(dt, this.lesson, beat.barInCycle);
-    this.hud.draw({ started: true, hp: hx.hp, shield: hx.shield, recharging: hx.recharging, time, mode, cyclePos: p, beatFrac: beat.beatFrac, warn: beat.warn, beatsToLatch: beat.beatsToLatch });
+    this.hud.draw({ started: true, hp: hx.hp, shield: hx.shield, recharging: hx.recharging, time, mode, cyclePos: p, beatFrac: beat.beatFrac, warn: beat.warn, beatsToLatch: beat.beatsToLatch, lever: hx.lever });
     this.debug.update(delta, beat, this.beats.info());
   }
 }

@@ -24,11 +24,11 @@ export class EnemyShot {
     this.vy = Math.sin(angle) * speed;
   }
 
-  update(dt: number): void {
+  update(dt: number, groundAt: (x: number) => number = () => GY): void {
     this.sprite.x += this.vx * dt;
     this.sprite.y += this.vy * dt;
     this.life -= dt;
-    if (this.life <= 0 || this.sprite.x < -8 || this.sprite.y > GY) this.destroy();
+    if (this.life <= 0 || this.sprite.x < -8 || this.sprite.y > groundAt(this.sprite.x)) this.destroy();
   }
 
   destroy(): void {

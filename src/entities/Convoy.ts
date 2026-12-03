@@ -15,6 +15,8 @@ export interface ConvoyInput {
   planted: boolean;
   /** Pixel-perfect mode: draw on whole pixels. */
   snap: boolean;
+  /** The terrain: screen y of the ground at a screen x (Phase 7.6). Omit on flat ground. */
+  groundAt?: (x: number) => number;
 }
 
 const TINTS = [0xffffff, 0xffd9a8, 0xa8d8ff, 0xffa8b8, 0xb8ffa8, 0xe0b8ff, 0xfff2a0, 0xa8ffe8] as const;
@@ -34,6 +36,8 @@ interface Member {
   cheer: number;
   duck: number;
   moving: boolean;
+  /** Extra x offset that melts away: a rescued survivor runs in from where it was, the others shuffle back to make room. */
+  slide: number;
 }
 
 interface Bubble {
@@ -74,7 +78,7 @@ export class Convoy {
     let cursor = 0;
     const addPerson = (): void => {
       const s = scene.add.sprite(0, GY, 'convoy_people', STAND).setOrigin(0.5, 1).setDepth(5.05).setTint(TINTS[this.members.length % TINTS.length]);
-      this.members.push({ sprite: s, person: true, back: cursor + 3, phase: Math.random() * 6.28, cheer: 0, duck: 0, moving: false });
+      this.members.push({ sprite: s, person: true, back: cursor + 3, phase: Math.random() * 6.28, cheer: 0, duck: 0, moving: false, slide: 0 });
       cursor += 6 + (this.members.length % 3 === 0 ? 1 : 0);
     };
     for (let g = 0; g < groups; g++) {
@@ -85,11 +89,31 @@ export class Convoy {
         const v = VEHICLES[def.vehicles[g]];
         cursor += 2;
         const s = scene.add.sprite(0, GY, v.key, 0).setOrigin(0.5, 1).setDepth(5.02).play(v.key);
-        this.members.push({ sprite: s, person: false, back: cursor + v.frame[0] / 2, phase: Math.random() * 6.28, cheer: 0, duck: 0, moving: true });
+        this.members.push({ sprite: s, person: false, back: cursor + v.frame[0] / 2, phase: Math.random() * 6.28, cheer: 0, duck: 0, moving: true, slide: 0 });
         cursor += v.frame[0] + 3;
       }
     }
     this.place(0, false, 0);
+  }
+
+  /** Screen x of the front of the convoy (right behind the hexapod). */
+  get leadX(): number {
+    return this.lead;
+  }
+
+  /**
+   * A rescued survivor joins the people at the FRONT of the convoy, right behind the hexapod (Phase 7.6). It arrives from
+   * screen `x`, runs into its place, and everybody behind it shuffles back one step.
+   */
+  join(x: number, tint: number): void {
+    const SPACING = 6;
+    for (const m of this.members) {
+      m.back += SPACING;
+      m.slide += SPACING; // keeps them where they stand; the slide melts away so they walk back
+    }
+    const s = this.scene.add.sprite(x, GY, 'convoy_people', STAND).setOrigin(0.5, 1).setDepth(5.05).setTint(tint);
+    this.members.unshift({ sprite: s, person: true, back: 3, phase: Math.random() * 6.28, cheer: 1.2, duck: 0, moving: false, slide: x - (this.lead - 3) });
+    this.cheer('win');
   }
 
   /** Cheer: everyone nearby hops, and one or two of them say something. Strong cheers (bosses, level clear) are louder. */
@@ -132,18 +156,20 @@ export class Convoy {
   }
 
   /** Move the lead point toward the hexapod and put every member where it belongs. */
-  private place(time: number, snap: boolean, scroll: number): void {
+  private place(time: number, snap: boolean, scroll: number, groundAt?: (x: number) => number): void {
     const spread = 1 - this.huddle * 0.18;
     for (const m of this.members) {
       const sway = m.person && scroll > 4 ? Math.sin(time / 420 + m.phase) * 1.2 : 0;
       const hop = m.cheer > 0 && Math.floor(time / 110 + m.phase) % 2 === 0 ? -1 : 0;
-      let x = this.lead - m.back * spread + sway;
-      let y = GY + hop;
+      let x = this.lead - m.back * spread + sway + m.slide;
+      let y = (groundAt ? groundAt(x) : GY) + hop;
       if (snap) {
         x = Math.round(x);
         y = Math.round(y);
       }
       m.sprite.setPosition(x, y);
+      // Vehicles lie on the slope under them.
+      if (!m.person && groundAt) m.sprite.setRotation(Math.atan2(groundAt(x + 8) - groundAt(x - 8), 16));
     }
   }
 
@@ -157,6 +183,8 @@ export class Convoy {
     const rate = Phaser.Math.Clamp(i.scroll / WALK_SPEED, 0.3, 1.6);
     for (const m of this.members) {
       m.cheer = Math.max(0, m.cheer - dt);
+      m.slide *= Math.exp(-dt * 5);
+      if (Math.abs(m.slide) < 0.05) m.slide = 0;
       m.duck = Math.max(0, m.duck - dt);
       const s = m.sprite;
       if (m.person) {
@@ -184,7 +212,7 @@ export class Convoy {
         s.anims.timeScale = rate;
       } else if (!s.anims.isPaused) s.anims.pause();
     }
-    this.place(i.time, i.snap, i.scroll);
+    this.place(i.time, i.snap, i.scroll, i.groundAt);
 
     // Now and then somebody says thank you.
     if (this.members.length > 0) {

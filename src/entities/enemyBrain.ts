@@ -1,4 +1,4 @@
-import { BEATS_PER_BAR } from '../config';
+import { BEATS_PER_BAR, FLYER_MIN_Y } from '../config';
 import type { EnemyDef } from '../data/enemies';
 
 export type BrainState = 'enter' | 'hold' | 'attack';
@@ -16,6 +16,8 @@ export interface BrainCtx {
   hexX: number;
   hullY: number;
   groundY: number;
+  /** Ground height (screen y) at a screen x: the terrain. Ground units walk on it, flyers rise over it. */
+  groundAt: (x: number) => number;
   /** Pixel-perfect mode: sprites are drawn on whole pixels. */
   snap: boolean;
 }
@@ -82,13 +84,13 @@ export class EnemyBrain {
     if (this.state === 'enter') {
       this.sv = c.scroll + d.speed * this.speedMul;
       this.x -= this.sv * c.dt;
-      if (!d.ground) this.y += (this.slotY - this.y) * Math.min(1, c.dt * 3 * this.speedMul); // flyers glide to their row
+      if (!d.ground) this.y += (this.rowY(c) - this.y) * Math.min(1, c.dt * 3 * this.speedMul); // flyers glide to their row
       if (this.x <= this.slotX + 3) this.arrive(c);
     } else if (this.state === 'hold') {
       // Backpedal: hold the screen position even though the ground slides left under the feet.
       this.sv = clamp((this.x - this.slotX) * 5, -45, c.scroll + d.speed);
       this.x -= this.sv * c.dt;
-      if (!d.ground) this.y += (this.slotY + Math.sin(c.time / 330 + this.bob) * 5 - this.y) * Math.min(1, c.dt * 6);
+      if (!d.ground) this.y += (this.rowY(c) + Math.sin(c.time / 330 + this.bob) * 5 - this.y) * Math.min(1, c.dt * 6);
       if (d.attack === 'shoot') this.shooter(c, ev);
       else {
         this.telegraph = c.runBeat >= this.attackAt - 1;
@@ -101,7 +103,14 @@ export class EnemyBrain {
     // Never get behind (or on top of) the player.
     const minX = c.hexX + d.minGap;
     if (this.x < minX) this.x = minX;
+    // Walkers follow the terrain under their feet.
+    if (d.ground) this.y = c.groundAt(this.x);
     return ev;
+  }
+
+  /** The formation row, lifted over hills (never lower than the row, never into the HUD). */
+  private rowY(c: BrainCtx): number {
+    return Math.max(FLYER_MIN_Y, this.slotY - Math.max(0, c.groundY - c.groundAt(this.x)));
   }
 
   private arrive(c: BrainCtx): void {
@@ -150,7 +159,7 @@ export class EnemyBrain {
       this.x += this.diveVx * c.dt;
       this.y += this.diveVy * c.dt;
       this.sv = -this.diveVx;
-      if (this.y >= c.groundY - 4) ev.crashed = true; // missed: it hits the ground
+      if (this.y >= c.groundAt(this.x) - 4) ev.crashed = true; // missed: it hits the ground
     } else if (d.attack === 'slam') {
       const stopX = c.hexX + d.minGap;
       if (this.x > stopX + 2) {

@@ -17,6 +17,8 @@ export interface BossCtx {
   exposed: boolean;
   /** Pixel-perfect mode. */
   snap: boolean;
+  /** The terrain: screen y of the ground at a screen x (Phase 7.6). Omit on flat ground. */
+  groundAt?: (x: number) => number;
 }
 
 /** One bolt: fired at the hull with `offset` radians added to the aim. */

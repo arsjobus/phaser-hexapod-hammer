@@ -3,6 +3,7 @@ import { FONT_CHARS } from '../config';
 import { RIGS, openKey } from '../data/bosses';
 import { ENEMIES } from '../data/enemies';
 import { VEHICLES } from '../data/convoy';
+import { PROPS, RUBBLE_FRAME, RUBBLE_KEY } from '../data/props';
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -21,8 +22,11 @@ export class BootScene extends Phaser.Scene {
     // Phase 7.5: the convoy (tiny people and escort vehicles)
     L.spritesheet('convoy_people', 'assets/convoy_people.png', { frameWidth: 8, frameHeight: 12 });
     for (const v of Object.values(VEHICLES)) L.spritesheet(v.key, `assets/${v.key}.png`, { frameWidth: v.frame[0], frameHeight: v.frame[1] });
+    // Phase 7.6: terrain texture, destructible props, ruined buildings and rubble
+    for (const p of Object.values(PROPS)) L.spritesheet(p.key, `assets/${p.key}.png`, { frameWidth: p.frame[0], frameHeight: p.frame[1] });
+    L.spritesheet(RUBBLE_KEY, `assets/${RUBBLE_KEY}.png`, { frameWidth: RUBBLE_FRAME[0], frameHeight: RUBBLE_FRAME[1] });
     L.spritesheet('boom', 'assets/explosion.png', { frameWidth: 24, frameHeight: 24 });
-    ['turret', 'bullet_s', 'bullet_b', 'bolt', 'casing', 'ground', 'sky', 'far', 'mid', 'font'].forEach((k) =>
+    ['turret', 'bullet_s', 'bullet_b', 'bolt', 'casing', 'ground', 'terrain', 'sky', 'far', 'mid', 'font'].forEach((k) =>
       L.image(k, `assets/${k}.png`),
     );
     L.audio('music', ['assets/audio/hexapod_hammer.ogg', 'assets/audio/hexapod_hammer.mp3']);

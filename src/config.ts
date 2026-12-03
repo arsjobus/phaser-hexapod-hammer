@@ -31,7 +31,7 @@ export const LATCH_STEPS = 4; // plant animation steps in the leg sheets
 export const LATCH_TIME = 0.24; // seconds to plant / release the legs
 export const HULL_DROP = [1, 2, 3, 4] as const; // hull lowering per latch step in px (same table as gen_assets.py)
 export const SPRITE_H = 48; // hexapod frame height; the feet are on row 45
-export const NUDGE_RANGE = 14; // A/D can shift the hexapod this many px either side of the anchor
+export const NUDGE_RANGE = 22; // A/D can shift the hexapod this many px either side of the anchor (Phase 7.6: wider, it is the pace lever)
 export const NUDGE_SPEED = 40; // px/s of that nudge
 // Phase 7.5: chassis lean. Holding A (backing up) rocks the hull nose-up, holding D (pushing forward) rocks it nose-down.
 // Only the hull leans (the legs stay on the ground and keep walking); it pivots about the hip line.
@@ -80,3 +80,32 @@ export const CONVOY_GAP = 54; // px between the hexapod's x and the front of the
 export const CONVOY_LAG = 5; // how quickly the convoy follows the hexapod's nudges, 1/s
 export const CONVOY_MAX_BUBBLES = 2; // speech bubbles on screen at once
 export const CONVOY_SPEECH_BUBBLES = false; // set true to show people’s speech bubbles
+
+// Phase 7.6: pace. Where the hexapod stands inside its nudge range is a throttle lever: pushed forward (right / D) the world
+// scrolls faster, pulled back (left / A) it scrolls slower. Pushing pays (kill bonus, more map per second, more rescue
+// pockets met) but everything arrives sooner; braking is safer (more time to shoot rubble free, shields recharge faster).
+export const PACE_MIN = 0.6; // scroll multiplier with the lever all the way back
+export const PACE_MAX = 1.4; // ... and all the way forward (1.0 at the anchor)
+export const PUSH_BONUS = 0.5; // kill score bonus at full push (x1.5)
+export const BRAKE_RECHARGE = 1; // extra shield recharge rate at full brake (+100%)
+export const SLOPE_DRAG = 0.9; // an uphill slows the walk by up to this fraction per radian, a downhill speeds it up by half that
+
+// Phase 7.6: terrain. Ground is a polyline of straight segments (angular, never curvy) in world coordinates.
+export const TERRAIN_MAX_RISE = 46; // the highest any level may raise the ground above GY
+export const TERRAIN_MAX_DIP = 16; // the deepest it may sink below GY (leaves a strip of dirt at the bottom of the screen)
+export const FOOT_SPAN = 27; // the hexapod rides the ground under this half-width and tilts to its slope
+export const GROUND_FOLLOW = 16; // how quickly the rig follows the terrain height, 1/s
+export const TILT_FOLLOW = 10; // ... and its slope, 1/s
+export const TILT_STEP = 0.04; // pixel-perfect mode snaps the rig tilt to this step (radians) so the sprites do not shimmer
+export const FLYER_MIN_Y = 38; // flyers never go higher than this (they rise over hills but stay under the HUD)
+
+// Phase 7.6: rescue. Survivors are trapped behind a collapsed slab; shoot the slab to free them and they run to the convoy.
+export const SURVIVOR_RUN = 64; // px/s relative to the ground
+export const RESCUE_REPAIR = 4; // hull points a rescued survivor repairs (the medics in the convoy)
+export const MAX_JOINED = 14; // the convoy never grows by more than this many rescued people
+
+// Phase 7.6: level end. The boss explodes for a while, then the field goes quiet for a moment before the results card.
+export const BOSS_DEATH_TIME = 2.6; // seconds a boss spends blowing up (a mini-boss takes 55% of it)
+export const VICTORY_DELAY = 2.4; // seconds after the last boss is gone (and the final barrage is over) before the card appears
+
+export const TOUCH_KEY = 'hexapod_touch'; // localStorage: '1' / '0' forces the on-screen buttons on / off (default: on for touch devices)

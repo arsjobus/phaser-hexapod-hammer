@@ -31,11 +31,12 @@ export class Bullet {
     return this.heavy;
   }
 
-  update(dt: number): void {
+  /** `groundAt` is the terrain: rounds die when they hit the ground. */
+  update(dt: number, groundAt: (x: number) => number = () => GY): void {
     this.sprite.x += this.vx * dt;
     this.sprite.y += this.vy * dt;
     this.life -= dt;
-    if (this.life <= 0 || this.sprite.y > GY || this.sprite.x > W + 4) this.destroy();
+    if (this.life <= 0 || this.sprite.y > groundAt(this.sprite.x) || this.sprite.x > W + 4) this.destroy();
   }
 
   destroy(): void {

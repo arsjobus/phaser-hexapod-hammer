@@ -107,7 +107,15 @@ missions: tiny people (and military ambulances, trucks and jeeps) trail behind i
 - [x] Mini-bosses and bosses redrawn (`tools/gen_assets.py`): IK legs, spinning wheels, track links, flapping wings, exhaust, open-plating frames; the minis are re-rasterised at their size, not shrunk. Live effects in `Boss.effects` (steam, sparks, dust, smoke, enraged glow, charge ball, recoil)
 - [x] Start menu, level select and credits scenes with mouse / touch, keyboard and gamepad navigation (`ui/Menu.ts`); the credits scene links back to the start scene. End-of-level cards have buttons (NEXT LEVEL / RETRY, LEVEL SELECT, MAIN MENU) instead of LEFT / RIGHT on the title card
 - [ ] Play-test: lean angle and feel at the nudge limits, convoy layout on screen (only the first people and part of the first vehicle fit left of the dome), cheer frequency, how the final barrage feels with an empty field, menu navigation on a pad
-- [ ] Ideas: enemies that try to slip past the hexapod, convoy health and rescue pick-ups, a pause menu, per-level convoy chatter
+- [ ] Ideas: enemies that try to slip past the hexapod, convoy health and rescue pick-ups, per-level convoy chatter
+
+## Phase 7.6 - Pause, pace, terrain and rescue  (DONE, pending play-test)
+- [x] Pause button / ESC / Start with CONTINUE or MAIN MENU; music and beat clock pause with it
+- [x] Touch BRAKE / PUSH buttons; the hexapod's position is a pace lever (scroll x0.6 - x1.4) with a reason on each side: push = kill bonus and more map, brake = time to rescue and faster shield recharge
+- [x] Boss death spectacle and a delay before the level-clear card
+- [x] Angular terrain per level (hexapod tilts and climbs), destructible props, toppling ruins, rubble, rescue pockets whose survivors join the convoy
+- [ ] Play-test: pace range and slope drag feel, slab hit points per level, how often pockets appear on levels 8-10, terrain difficulty for aiming (rounds stop on the ground), touch button size on phones
+- [ ] Ideas: enemies that attack survivors while they run, bridges and pits, per-biome props, destructible terrain, airstrike set pieces
 
 ## Phase 8 - Progression, unlockables, achievements
 - [ ] Save system (localStorage with try/catch fallback)

@@ -147,7 +147,7 @@ details previewed behind it. `CreditsScene` (text in `src/data/credits.ts`) has 
 button list is a `ui/Menu.ts`: click / tap, arrows or WASD + ENTER / SPACE (ESC goes back), or d-pad / left stick + A
 (B goes back); movement is geometric so the same class drives lists and grids. The level starts as soon as it loads; if
 the browser still has audio locked (a pad press cannot unlock it) a small card waits for a click or key first. In a level
-ESC returns to the level select and R restarts. The old LEFT / RIGHT picker on the title card is gone.
+ESC pauses (see Phase 7.6) and R restarts. The old LEFT / RIGHT picker on the title card is gone.
 
 ## Escort and the convoy (Phase 7.5)
 **Design pillar: the hexapod keeps people safe when they have to move.** It is not only a gun, it walks point. A group of
@@ -193,3 +193,27 @@ bosses (`boss_*` / `mini_*`: N closed frames then N open frames) and the convoy 
 
 ## Roadmap
 See `roadmap.md`.
+
+## Pause, pace, terrain and rescue (Phase 7.6)
+- **Pause**: the PAUSE button (top right), ESC or gamepad Start freezes the level under `PauseScene`: CONTINUE or MAIN MENU. The
+  music is paused with it and `MusicClock.hold()/release()` shift the beat clock by the length of the pause, so the cycle
+  carries on exactly where it stopped.
+- **Touch controls** (`ui/Controls.ts`): BRAKE / PUSH buttons at the bottom left (on by default on touch devices, T toggles and
+  remembers). A finger can slide between them; any finger not on a button aims the turret, so two thumbs work.
+- **Pace**: where the hexapod stands in its nudge range is a throttle lever (gauge under the cycle bar). Pushed forward the world
+  scrolls up to x1.4 faster: kill score up to x1.5, more map and more rescue pockets per second, but everything arrives sooner.
+  Pulled back it scrolls down to x0.6: more time to shoot rubble free, and the shield recharges up to twice as fast. Slopes
+  drag the walk (uphill) or speed it up (downhill). Constants: `PACE_*`, `PUSH_BONUS`, `BRAKE_RECHARGE`, `SLOPE_DRAG`.
+- **Terrain** (`systems/terrain.ts`, `terrainView.ts`): the ground is a seeded polyline of flat runs, angular ramps, steps and
+  jagged rubble mounds in world coordinates, drawn as a tiled texture clipped by the ground polygon. The hexapod rides it and
+  tilts to its slope; walkers, the convoy, shots, particles and the ground glow all follow it, flyers rise over hills. Each level
+  has a `terrain` profile in `data/levels.ts` (level 1: a few px of gentle ramps; level 10: 46 px ridges and 14 px ledges).
+- **Set pieces** (`systems/worldPlan.ts`, `data/props.ts`, `entities/Prop.ts`): ruined buildings behind the ground line (shoot them
+  down, or they topple by themselves as you pass, crushing walkers underneath), crates, explosive barrels (chain reactions),
+  pylons, burnt-out wrecks and rubble heaps. Each level's `world` profile sets how dense and how destructive it is.
+- **Rescue pockets** (`entities/Survivor.ts`): survivors wave from under a collapsed slab. Shoot the slab to pieces and they run
+  to the convoy and join it (+4 hull each, `RESCUED n OF m` on the results card). A pocket that scrolls off first is a miss.
+- **Level end**: a boss now blows up over `BOSS_DEATH_TIME` seconds (chain of blasts, flash, shock ring, burning chunks), and the
+  results card waits `VICTORY_DELAY` seconds after the boss is gone and the finishing barrage is over; the hexapod is untouchable
+  and the leftovers go up in a chain meanwhile.
+- Art: `python3 tools/gen_terrain_assets.py` (separate from `gen_assets.py`, which draws from one global random sequence).

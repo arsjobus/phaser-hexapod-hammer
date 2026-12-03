@@ -53,7 +53,7 @@ export const LESSONS: readonly Lesson[] = [
     script: [at(3, 'crawlerSingle'), at(5, 'crawlerSingle'), at(6, 'crawlerPair'), at(8, 'firingLineTiny')],
     tips: [
       { bar: 2, text: 'AIM WITH MOUSE OR UP AND DOWN. SHOOT THE CRAWLERS' },
-      { bar: 5, text: 'A AND D NUDGE YOU FORWARD AND BACK' },
+      { bar: 5, text: 'A BRAKES AND D PUSHES. WATCH THE PACE BAR' },
       { bar: 7, bars: 1, text: 'CYAN SHIELD TAKES HITS THEN RECHARGES' },
       { bar: 8, text: 'THESE LINE UP FOR THE BARRAGE' },
       { bar: 10, text: 'LEGS LATCH ON THE BEAT. HOLD ON.' },

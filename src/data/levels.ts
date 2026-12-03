@@ -14,7 +14,9 @@
  * A gate is a mini-boss or boss (`boss`, see `bosses.ts`) plus an escort wave script on its cycle. `track` names the beat map the level plays on;
  * there is one track today, so a second track only needs its own beat map and audio file.
  */
-import { BARS_PER_CYCLE, FONT_CHARS } from '../config';
+import { BARS_PER_CYCLE, FONT_CHARS, TERRAIN_MAX_DIP, TERRAIN_MAX_RISE } from '../config';
+import { validateTerrain, type TerrainProfile } from '../systems/terrain';
+import { validateWorld, type WorldProfile } from '../systems/worldPlan';
 import { BEATMAP } from './beatmap';
 import { bossDef } from './bosses';
 import { validateConvoy, type ConvoyDef } from './convoy';
@@ -69,6 +71,10 @@ export interface LevelDef {
   dmgMul: number;
   /** Multiplier on enemy hp. */
   hpMul: number;
+  /** The shape of the ground (Phase 7.6): flat and friendly at first, ever more broken and angular. */
+  terrain: TerrainProfile;
+  /** The set pieces standing on it: ruined buildings, destructible props, rubble and the rescue pockets. */
+  world: WorldProfile;
 }
 
 const at = (bar: number, wave: string): ScriptEntry => ({ bar, wave });
@@ -87,8 +93,30 @@ const BOSS_3 = [at(2, 'heavyPair'), at(3, 'gunnerPost'), at(5, 'swooperFlight'),
 
 const TRACK = BEATMAP.id;
 
+// ---- Maps (Phase 7.6). Terrain and set pieces escalate level by level:
+//   1-2   a flat road with gentle ramps, a few crates and barrels, one survivor at a time under a light slab
+//   3-4   steps and rubble mounds, burnt-out wrecks, the first buildings that come down on their own
+//   5-7   real hills and ledges, pylons, pockets with two or three survivors, more toppling towers
+//   8-10  steep angular ridges, tiered ledges and a ruined skyline that keeps collapsing around the hexapod
+const ter = (seed: number, o: Partial<TerrainProfile>): TerrainProfile => ({ seed, rise: 8, dip: 0, slope: 0.12, seg: [44, 110], flat: 0.4, step: 0, stepMax: 8, mound: 0, lead: 260, ...o });
+const wld = (o: Partial<WorldProfile>): WorldProfile => ({ ruinGap: 500, propGap: 360, rubbleGap: 240, pocketGap: 800, folk: [1, 2], slabHp: 6, topple: 0, props: ['crate', 'barrel'], ...o });
+
+const MAPS: Record<string, { terrain: TerrainProfile; world: WorldProfile }> = {
+  'first-steps': { terrain: ter(101, { rise: 8, dip: 0, slope: 0.12, flat: 0.55, mound: 0.08, lead: 420 }), world: wld({ ruinGap: 520, propGap: 380, rubbleGap: 260, pocketGap: 900, folk: [1, 1], slabHp: 5 }) },
+  'new-threats': { terrain: ter(202, { rise: 14, dip: 4, slope: 0.17, flat: 0.5, mound: 0.1 }), world: wld({ ruinGap: 480, propGap: 340, rubbleGap: 240, pocketGap: 820, folk: [1, 2], slabHp: 6 }) },
+  'iron-quarry': { terrain: ter(303, { rise: 20, dip: 6, slope: 0.22, flat: 0.42, step: 0.06, stepMax: 8, mound: 0.1 }), world: wld({ ruinGap: 440, propGap: 320, rubbleGap: 220, pocketGap: 780, folk: [1, 2], slabHp: 7, topple: 0.1, props: ['crate', 'barrel', 'wreck'] }) },
+  'acid-flats': { terrain: ter(404, { rise: 12, dip: 14, slope: 0.2, flat: 0.45, step: 0.05, mound: 0.18 }), world: wld({ ruinGap: 420, propGap: 300, rubbleGap: 200, pocketGap: 760, folk: [1, 3], slabHp: 8, topple: 0.2, props: ['barrel', 'wreck', 'crate'] }) },
+  'relay-spine': { terrain: ter(505, { rise: 28, dip: 8, slope: 0.28, flat: 0.36, step: 0.1, stepMax: 9, mound: 0.1 }), world: wld({ ruinGap: 400, propGap: 300, rubbleGap: 200, pocketGap: 740, folk: [2, 3], slabHp: 8, topple: 0.3, props: ['pylon', 'crate', 'barrel'] }) },
+  'black-forge': { terrain: ter(606, { rise: 32, dip: 10, slope: 0.32, flat: 0.32, step: 0.14, stepMax: 10, mound: 0.12 }), world: wld({ ruinGap: 380, propGap: 280, rubbleGap: 190, pocketGap: 720, folk: [2, 3], slabHp: 9, topple: 0.35, props: ['barrel', 'wreck', 'pylon', 'crate'] }) },
+  'glass-canyon': { terrain: ter(707, { rise: 30, dip: 16, slope: 0.34, flat: 0.3, step: 0.16, stepMax: 11, mound: 0.1 }), world: wld({ ruinGap: 360, propGap: 280, rubbleGap: 190, pocketGap: 700, folk: [2, 3], slabHp: 10, topple: 0.4, props: ['pylon', 'wreck', 'barrel'] }) },
+  'storm-line': { terrain: ter(808, { rise: 38, dip: 12, slope: 0.38, flat: 0.28, step: 0.18, stepMax: 12, mound: 0.12 }), world: wld({ ruinGap: 340, propGap: 270, rubbleGap: 180, pocketGap: 680, folk: [2, 4], slabHp: 10, topple: 0.5, props: ['pylon', 'barrel', 'wreck', 'crate'] }) },
+  'long-walk': { terrain: ter(909, { rise: 42, dip: 14, slope: 0.42, flat: 0.25, step: 0.2, stepMax: 12, mound: 0.12 }), world: wld({ ruinGap: 320, propGap: 260, rubbleGap: 170, pocketGap: 660, folk: [3, 4], slabHp: 11, topple: 0.55, props: ['pylon', 'wreck', 'barrel', 'crate'] }) },
+  hammerfall: { terrain: ter(1010, { rise: 46, dip: 16, slope: 0.5, flat: 0.22, step: 0.22, stepMax: 14, mound: 0.14 }), world: wld({ ruinGap: 300, propGap: 240, rubbleGap: 160, pocketGap: 640, folk: [3, 4], slabHp: 12, topple: 0.65, props: ['pylon', 'wreck', 'barrel', 'crate'] }) },
+};
+
 export const LEVELS: readonly LevelDef[] = [
   {
+    ...MAPS['first-steps'],
     id: 'first-steps', name: 'FIRST STEPS', blurb: 'LEARN TO AIM AND HOLD ON FOR THE BARRAGE',
     convoy: { people: 5, vehicles: [] },
     track: TRACK, palette: pal(0xffffff, 0xffffff, 0xffffff, 0xffffff),
@@ -97,6 +125,7 @@ export const LEVELS: readonly LevelDef[] = [
     dmgMul: 1, hpMul: 1,
   },
   {
+    ...MAPS['new-threats'],
     id: 'new-threats', name: 'NEW THREATS', blurb: 'GUNNERS SHOOT BACK AND SWOOPERS DIVE',
     convoy: { people: 6, vehicles: ['ambulance'] },
     track: TRACK, palette: pal(0xffe2d2, 0xffe0d0, 0xffe8d8, 0xffffff),
@@ -105,6 +134,7 @@ export const LEVELS: readonly LevelDef[] = [
     dmgMul: 1, hpMul: 1,
   },
   {
+    ...MAPS['iron-quarry'],
     id: 'iron-quarry', name: 'IRON QUARRY', blurb: 'HEAVY ARMOR ROLLS IN. KEEP FIRING.',
     convoy: { people: 6, vehicles: ['truck'] },
     track: TRACK, palette: pal(0xffc8a0, 0xffc8a0, 0xffd8b0, 0xffd8c0),
@@ -113,6 +143,7 @@ export const LEVELS: readonly LevelDef[] = [
     dmgMul: 1, hpMul: 1,
   },
   {
+    ...MAPS['acid-flats'],
     id: 'acid-flats', name: 'ACID FLATS', blurb: 'EVERY ENEMY TYPE AT ONCE',
     convoy: { people: 6, vehicles: ['ambulance', 'jeep'] },
     track: TRACK, palette: pal(0xc8ffc0, 0xb8f0b0, 0xd0ffc8, 0xd8ffd0),
@@ -121,6 +152,7 @@ export const LEVELS: readonly LevelDef[] = [
     dmgMul: 1.05, hpMul: 1,
   },
   {
+    ...MAPS['relay-spine'],
     id: 'relay-spine', name: 'RELAY SPINE', blurb: 'THE FIRST FULL MASTERY MIXES',
     convoy: { people: 7, vehicles: [] },
     track: TRACK, palette: pal(0xb8d0ff, 0xa8c0ff, 0xc0d8ff, 0xd0e0ff),
@@ -129,6 +161,7 @@ export const LEVELS: readonly LevelDef[] = [
     dmgMul: 1.05, hpMul: 1.1,
   },
   {
+    ...MAPS['black-forge'],
     id: 'black-forge', name: 'BLACK FORGE', blurb: 'LONGER PATROLS AND TOUGHER GATES',
     convoy: { people: 7, vehicles: ['ambulance', 'truck'] },
     track: TRACK, palette: pal(0xff9080, 0xff8070, 0xffa090, 0xffc0b0),
@@ -137,6 +170,7 @@ export const LEVELS: readonly LevelDef[] = [
     dmgMul: 1.1, hpMul: 1.1,
   },
   {
+    ...MAPS['glass-canyon'],
     id: 'glass-canyon', name: 'GLASS CANYON', blurb: 'NO CHEAP SHOTS LEFT',
     convoy: { people: 7, vehicles: ['jeep', 'ambulance'] },
     track: TRACK, palette: pal(0xe0b8ff, 0xd0a8ff, 0xe0c0ff, 0xe8d0ff),
@@ -145,6 +179,7 @@ export const LEVELS: readonly LevelDef[] = [
     dmgMul: 1.1, hpMul: 1.15,
   },
   {
+    ...MAPS['storm-line'],
     id: 'storm-line', name: 'STORM LINE', blurb: 'THE BARRAGE IS YOUR ONLY BREATHER',
     convoy: { people: 8, vehicles: [] },
     track: TRACK, palette: pal(0xa0e8e0, 0x90d8d0, 0xb0f0e8, 0xc0f0ea),
@@ -153,6 +188,7 @@ export const LEVELS: readonly LevelDef[] = [
     dmgMul: 1.15, hpMul: 1.2,
   },
   {
+    ...MAPS['long-walk'],
     id: 'long-walk', name: 'THE LONG WALK', blurb: 'EIGHT CYCLES. NO MISTAKES.',
     convoy: { people: 8, vehicles: ['ambulance', 'ambulance', 'truck'] },
     track: TRACK, palette: pal(0xc8c8c8, 0xb8b8b8, 0xd0d0d0, 0xd8d8d8),
@@ -161,6 +197,7 @@ export const LEVELS: readonly LevelDef[] = [
     dmgMul: 1.15, hpMul: 1.25,
   },
   {
+    ...MAPS['hammerfall'],
     id: 'hammerfall', name: 'HAMMERFALL', blurb: 'THE LAST STAND',
     convoy: { people: 10, vehicles: ['ambulance', 'truck', 'jeep', 'ambulance'] },
     track: TRACK, palette: pal(0xff7080, 0xff6070, 0xff8090, 0xffa0a8),
@@ -225,6 +262,8 @@ export function validateLevels(): void {
     text(`level "${def.id}" blurb`, def.blurb, MAX_BLURB);
     validateConvoy(def.convoy, `level "${def.id}"`);
     if (def.dmgMul <= 0 || def.hpMul <= 0) throw new Error(`level "${def.id}": dmgMul and hpMul must be positive`);
+    validateTerrain(def.terrain, `level "${def.id}"`, TERRAIN_MAX_RISE, TERRAIN_MAX_DIP);
+    validateWorld(def.world, `level "${def.id}"`);
     if (def.parts.length === 0 || def.parts.some((p) => !Number.isInteger(p.cycles) || p.cycles < 1)) throw new Error(`level "${def.id}": parts need whole cycles >= 1`);
     for (const p of def.parts) lessonById(p.lesson);
     const cycles = levelCycles(def);

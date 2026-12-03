@@ -56,6 +56,7 @@ export class MusicClock {
   private len = TRACK;
   private fallT = START_AT;
   private last = 0;
+  private heldAt: number | null = null;
   /** Build constant + the player's calibration, fixed when the scene starts. */
   private readonly offset = AUDIO_OFFSET + currentOffset();
 
@@ -77,6 +78,22 @@ export class MusicClock {
       if (from !== START_AT) console.warn(`music started at ${from.toFixed(3)} s, expected ${START_AT.toFixed(3)} s - following the audio`);
       this.t0 = c.currentTime - from;
     });
+  }
+
+  /**
+   * Pause (Phase 7.6): call right before the music is paused. When the sound resumes it carries on from where it was
+   * rendered, so the clock must lose exactly the time the audio context ran meanwhile.
+   */
+  hold(): void {
+    const c = this.ctx;
+    if (c) this.heldAt = c.currentTime;
+  }
+
+  /** Call right after the music is resumed: shifts the clock by the length of the pause so the beat carries on. */
+  release(): void {
+    const c = this.ctx;
+    if (c && this.heldAt !== null && this.t0 !== null) this.t0 += c.currentTime - this.heldAt;
+    this.heldAt = null;
   }
 
   /** What the clock is doing, for the debug overlay. */
