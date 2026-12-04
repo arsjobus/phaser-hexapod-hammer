@@ -52,6 +52,11 @@ export class Backdrop {
     this.convoy = def ? new Convoy(this.scene, def, this.hexapod.x) : undefined;
   }
 
+  /** The Armory changed the loadout: show the new gun and skin on the walking hexapod. */
+  refreshGear(): void {
+    this.hexapod.applyGear();
+  }
+
   /** Make the people cheer (for instance when a level is chosen). */
   cheer(): void {
     this.convoy?.cheer('win', true);

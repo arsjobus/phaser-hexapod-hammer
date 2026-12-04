@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { DOME_RX, DOME_RY, SHIELD_MAX } from '../config';
+import { DOME_RX, DOME_RY } from '../config';
 import type { Contact, Hexapod } from '../entities/Hexapod';
 import type { Particles } from './particles';
 
@@ -30,7 +30,7 @@ export class ShieldFx {
   private breakT = 0;
   private onlineT = 0;
   private pulseT = 0;
-  private prev = SHIELD_MAX;
+  private prev = -1; // the shield of the previous frame (set on the first update)
   private t = 0;
 
   constructor(
@@ -77,10 +77,11 @@ export class ShieldFx {
 
   update(dt: number, hx: Hexapod, snap: boolean): void {
     this.t += dt;
-    const frac = hx.shield / SHIELD_MAX;
+    if (this.prev < 0) this.prev = hx.shield;
+    const frac = hx.shield / hx.shieldMax;
     // The shield just came back from empty / just filled up again.
     if (this.prev <= 0 && hx.shield > 0) this.onlineT = 0.45;
-    if (this.prev < SHIELD_MAX && hx.shield >= SHIELD_MAX) this.pulseT = 0.35;
+    if (this.prev < hx.shieldMax && hx.shield >= hx.shieldMax) this.pulseT = 0.35;
     this.prev = hx.shield;
     this.breakT = Math.max(0, this.breakT - dt);
     this.onlineT = Math.max(0, this.onlineT - dt);

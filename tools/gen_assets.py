@@ -135,9 +135,14 @@ def hull_frame(latched):
     d.rectangle([61, 21, 67, 22], fill=R1)
     pt(d, 66, 21, Y1); pt(d, 67, 22, Y1)
     d.line([(59, 18), (63, 19)], fill=S3)
-    # turret mount ring
-    d.rectangle([27, 11, 41, 13], fill=S3, outline=K)
-    d.rectangle([30, 9, 38, 10], fill=S2, outline=K)
+    # turret pedestal (Phase 8): the fixed half of the swivel. A wide slewing ring bolted to the top plate and a saddle with
+    # two shoulders; the rotating head (turret_head.png, see tools/gen_gear_assets.py) sits in the saddle with its pivot on
+    # row 10, so only the shoulders and the ends of the ring show around it.
+    d.rectangle([24, 12, 48, 14], fill=S3, outline=K)                            # slewing ring
+    d.line([(25, 13), (47, 13)], fill=S4)                                        # polished race
+    for x in (27, 31, 41, 45):
+        pt(d, x, 13, K)                                                          # ring bolts
+    d.polygon([(28, 12), (44, 12), (41, 9), (31, 9)], fill=S2, outline=K)        # saddle
     # antenna
     d.line([(49, 14), (49, 7)], fill=S3); pt(d, 49, 6, R1)
     if latched:                                                                  # armor flared, warning lights
@@ -145,25 +150,6 @@ def hull_frame(latched):
         d.polygon([(52, 14), (46, 11), (44, 14)], fill=S3, outline=K)
         pt(d, 18, 18, R1); pt(d, 48, 18, R1); pt(d, 33, 18, R1)
         d.line([(15, 22), (51, 22)], fill=WH)
-    return im
-
-
-def turret():
-    """36x14, pivot at (6, 7); three heavy barrels."""
-    im, d = new(36, 14)
-    d.rectangle([0, 2, 13, 12], fill=S3, outline=K)                               # breech / receiver
-    d.rectangle([1, 3, 12, 4], fill=O1)
-    d.rectangle([2, 10, 12, 11], fill=S1)
-    d.rectangle([3, 6, 4, 8], fill=O1)
-    for y in (3, 6, 9):                                                            # three barrels
-        d.rectangle([13, y, 31, y + 1], fill=S4)
-        d.line([(13, y + 2), (31, y + 2)], fill=S2)
-    d.rectangle([13, 2, 14, 12], fill=S1)
-    d.rectangle([22, 2, 23, 12], fill=S1)                                          # barrel clamp
-    d.rectangle([31, 2, 35, 12], fill=S3, outline=K)                               # muzzle brake
-    for y in (4, 7, 10):
-        pt(d, 33, y, K)
-    d.rectangle([8, 6, 9, 8], fill=O2)
     return im
 
 
@@ -773,7 +759,6 @@ if __name__ == "__main__":
         frames += [legs_frame(near, "idle", 0)] + [legs_frame(near, "latch", k) for k in range(LATCH_STEPS)]
         sheet(frames, name)                                            # 0-11 walk, 12 idle, 13-16 latch steps
     sheet([hull_frame(False), hull_frame(True)], "hexapod_hull.png")   # 0 normal, 1 latched
-    turret().save(f"{OUT}/turret.png")
     sheet([flash(k) for k in range(3)], "flash.png")
     sheet([drone(k) for k in range(3)], "drone.png")
     sheet([crawler(k) for k in range(4)], "crawler.png")

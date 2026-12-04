@@ -117,11 +117,16 @@ missions: tiny people (and military ambulances, trucks and jeeps) trail behind i
 - [ ] Play-test: pace range and slope drag feel, slab hit points per level, how often pockets appear on levels 8-10, terrain difficulty for aiming (rounds stop on the ground), touch button size on phones
 - [ ] Ideas: enemies that attack survivors while they run, bridges and pits, per-biome props, destructible terrain, airstrike set pieces
 
-## Phase 8 - Progression, unlockables, achievements
-- [ ] Save system (localStorage with try/catch fallback)
-- [ ] Unlockables: turret variants, leg skins, barrage patterns, alternate tracks
-- [ ] Achievement registry + toast popups + gallery screen
-- [ ] Between-level upgrade picks
+## Phase 8 - Progression, unlockables, achievements  (DONE, pending play-test)
+- [x] Loading screen: `BootScene` loads only the pixel font, `LoadScene` preloads every sheet, image and the music behind a progress bar with the real hexapod (equipped gun and skin) walking along its head; animations are built when the last file is in, then the full bar and READY are held `LOAD_HOLD` (1 s) before a short fade into the menu. A failed file shows its name and a click reloads
+- [x] Turret swivel: a slewing ring and saddle on the hull (fixed half) and `turret_head.png`, a ball that turns with the aim angle over the gun's breech (rotating half); recoil slides the barrels back under the ball. New art in `tools/gen_gear_assets.py` (kept apart from `gen_assets.py`, which only had its hull pedestal changed)
+- [x] Save system (`systems/save.ts`): one versioned JSON document, parsed field by field, flushed at level end / barrage end / achievement / pick / page hide, in-memory fallback when storage is missing, corrupt text backed up to `hexapod_save_backup`, the two pre-Phase-8 keys migrated. `systems/progress.ts` sits on top (unlocks, ranks, stats, level records)
+- [x] Unlockables (`data/gear.ts`, Armory scene): 3 turrets, 5 leg skins and 4 barrage patterns, each free, opened by clearing a level, or opened by an achievement. Nothing is stored for an unlock, it is read from the save. Barrage patterns only change the aim of the same shots on the same beats, so the music sync is untouched
+- [x] Achievements (`data/achievements.ts`): 16 pure tests over the save, toast pop-ups in play and in the pick scene (`ui/Toast.ts`), gallery scene from the start menu
+- [x] Upgrade picks (`data/perks.ts`, Upgrade scene): the FIRST clear of a level earns one pick of three perks (7 perks, 2-3 stacks each); the offer is saved, so quitting cannot reroll it; the start menu shows UPGRADE READY! until it is spent
+- [ ] Alternate tracks: needs more music and per-track beat maps first (Phase 6 item), so the gear list has no track slot yet
+- [ ] Retry from the lesson reached (needs a run-cycle offset in `BeatClock`; the save system is ready for it)
+- [ ] Play-test: perk strength (all numbers in `perkEffects()`), the fan / sweep patterns against bosses, unlock pacing (levels 1-6 for the guns), the load screen hold time
 
 ## Phase 9 - Polish and release
 - [ ] SFX and hit feedback/juice

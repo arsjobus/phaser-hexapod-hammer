@@ -8,9 +8,7 @@
    (src/data/levels.ts builds each level from the lessons in src/data/curriculum.ts).                                     */
 import Phaser from 'phaser';
 import {
-  BARRAGE_REPAIR,
   BEAT,
-  BEST_KEY,
   BOSS_DEATH_TIME,
   CYCLE_BEATS,
   FIRE_LEAD,
@@ -22,17 +20,19 @@ import {
   PACE_MAX,
   PACE_MIN,
   PUSH_BONUS,
-  RESCUE_REPAIR,
   SLOPE_DRAG,
   START_AT,
   VICTORY_DELAY,
   W,
 } from '../config';
+import { checkAchievements } from '../data/achievements';
 import { patternOf } from '../data/beatmap';
 import { STAGE_TINT, validateCurriculum, type Lesson } from '../data/curriculum';
 import { bossDef, validateBosses } from '../data/bosses';
 import { convoyLabel, validateCheers } from '../data/convoy';
 import { LEVELS, buildLevel, validateLevels, type Gate, type Level } from '../data/levels';
+import { equipped, newGearNames, unlockedGearIds, type BarrageDef } from '../data/gear';
+import { perkEffects, rollOptions, validatePerks } from '../data/perks';
 import { PROPS, RUBBLE_KEY } from '../data/props';
 import { WAVES, validateWaves } from '../data/waves';
 import { Boss } from '../entities/Boss';
@@ -52,7 +52,8 @@ import { FEED_STOCK, FeedDirector, type FodderType } from '../systems/feed';
 import { PadInput } from '../systems/gamepad';
 import { onKey } from '../systems/keys';
 import { Particles } from '../systems/particles';
-import { rankFor, unlockLevels, unlockedLevels } from '../systems/progress';
+import { addStat, bestScore, rankFor, recordClear, submitScore, unlockLevels, unlockedLevels } from '../systems/progress';
+import { flushSave, getSave, markDirty } from '../systems/save';
 import { ScrollSystem } from '../systems/scroll';
 import { ShieldFx } from '../systems/shieldFx';
 import { Terrain } from '../systems/terrain';
@@ -65,6 +66,7 @@ import { Controls } from '../ui/Controls';
 import { DebugOverlay } from '../ui/DebugOverlay';
 import { Hud } from '../ui/Hud';
 import { Menu } from '../ui/Menu';
+import { Toast } from '../ui/Toast';
 import type { PauseData } from './PauseScene';
 
 type BitmapText = Phaser.GameObjects.BitmapText;
@@ -77,6 +79,11 @@ export class MainScene extends Phaser.Scene {
   private particles!: Particles;
   private hud!: Hud;
   private coach!: Coach;
+  private toast!: Toast;
+  // Phase 8: perks, the equipped barrage pattern, and whether the shield was ever knocked down this level (for UNBROKEN)
+  private perks = perkEffects();
+  private barrage: BarrageDef = equipped().barrage;
+  private shieldBroke = false;
   private debug!: DebugOverlay;
   private beatFx!: BeatFx;
   private shieldFx!: ShieldFx;
@@ -154,6 +161,10 @@ export class MainScene extends Phaser.Scene {
 
     // Background layers never move on their own: ScrollSystem drives them (and the enemies).
     this.unlocked = unlockedLevels();
+    this.perks = perkEffects();
+    this.barrage = equipped().barrage;
+    this.shieldBroke = false;
+    validatePerks();
     this.levelIdx = Math.min(this.levelIdx, this.unlocked - 1);
     this.level = buildLevel(this.levelIdx);
     this.won = false;
@@ -223,13 +234,8 @@ export class MainScene extends Phaser.Scene {
     this.lastMode = 'move';
     this.lastPlanted = false;
     this.moved = false;
-    this.best = 0;
+    this.best = bestScore();
     this.music = undefined;
-    try {
-      this.best = +(localStorage.getItem(BEST_KEY) ?? 0) || 0;
-    } catch {
-      /* storage unavailable (private mode / sandboxed iframe) */
-    }
 
     const kb = this.input.keyboard;
     if (!kb) throw new Error('Keyboard input is unavailable');
@@ -266,6 +272,7 @@ export class MainScene extends Phaser.Scene {
 
     this.hud = new Hud(this, this.best);
     this.coach = new Coach(this);
+    this.toast = new Toast(this);
     this.controls = new Controls(this, () => this.pauseGame());
     this.debug = new DebugOverlay(this);
     this.dim = this.add.rectangle(0, 0, W, H, 0x0b0614, 0.6).setOrigin(0).setScrollFactor(0).setDepth(30).setVisible(false);
@@ -295,6 +302,7 @@ export class MainScene extends Phaser.Scene {
   private toMenu(scene: 'Start' | 'LevelSelect', data?: { focus?: number }): void {
     if (this.leaving) return;
     this.leaving = true;
+    flushSave();
     this.music?.stop();
     this.scene.start(scene, data);
   }
@@ -327,11 +335,12 @@ export class MainScene extends Phaser.Scene {
   }
 
   /** `accent`: a light shot that lands on a kick of the beat map gets the bigger flash and a harder recoil. */
-  private fire(heavy: boolean, accent = false): void {
+  /** `shot` is the round's number within the barrage: the equipped barrage pattern (Phase 8) decides how raid-fire rounds fan out. */
+  private fire(heavy: boolean, accent = false, shot = 0): void {
     const hx = this.hexapod;
     const m = hx.muzzle();
-    const a = hx.aimAngle + (Math.random() - 0.5) * (heavy ? 0.05 : 0.02);
-    this.bullets.push(new Bullet(this, m.x, m.y, a, heavy));
+    const a = hx.aimAngle + (heavy ? this.barrage.offset(shot, Math.random) : (Math.random() - 0.5) * 0.02);
+    this.bullets.push(new Bullet(this, m.x, m.y, a, heavy, heavy ? this.perks.heavyBonus : 0));
     const f = this.add
       .sprite(m.x, m.y, 'flash', heavy ? Phaser.Math.Between(1, 2) : accent ? 1 : 0)
       .setOrigin(3 / 16, 0.5)
@@ -380,6 +389,8 @@ export class MainScene extends Phaser.Scene {
     // Pushing forward pays: up to x1.5 at the end of the lever.
     const push = 1 + PUSH_BONUS * Math.max(0, this.hexapod.lever - 0.5) * 2;
     this.score += Math.max(1, Math.round(e.def.score * push));
+    addStat('kills');
+    this.earn();
     const big = e.def.box.w >= 28;
     const b = this.add
       .sprite(e.sprite.x, e.def.ground ? e.sprite.y - e.def.box.h / 2 : e.sprite.y, 'boom')
@@ -402,10 +413,11 @@ export class MainScene extends Phaser.Scene {
     if (this.dead || this.victory) return; // once the last boss is down the hexapod is untouchable
     const hx = this.hexapod;
     this.shieldFx.impact(c, hx.shield > 0);
-    const r = hx.takeHit(Math.max(1, Math.round(n * this.lesson.dmgScale)));
+    const r = hx.takeHit(Math.max(1, Math.round(n * this.lesson.dmgScale * this.perks.dmgTakenMul)));
     if (!r) return;
     this.shake = Math.max(this.shake, r.hull > 0 ? 2 : 1);
     if (r.broke) {
+      this.shieldBroke = true;
       this.shieldFx.shatter(hx);
       this.coach.say('SHIELD DOWN!', 2, 0xff3846);
       this.convoy?.cheer('scared');
@@ -449,6 +461,8 @@ export class MainScene extends Phaser.Scene {
     this.bossDyingT = this.bossDyingTotal;
     this.bossBoomT = 0;
     this.score += b.mini ? 10 : 25;
+    addStat(b.mini ? 'minis' : 'bosses');
+    this.earn();
     this.coach.say(b.mini ? 'MINI-BOSS DOWN!' : 'BOSS DOWN! HOLD ON FOR THE BARRAGE', 3, 0xffd25a);
     this.convoy?.cheer(b.mini ? 'mini' : 'boss', true);
     if (!b.mini) this.finishing = true; // the next barrage ends the level, and nothing new is spawned for it
@@ -579,7 +593,9 @@ export class MainScene extends Phaser.Scene {
       if (s.state === 'joined') {
         if (this.rescued < MAX_JOINED) this.convoy?.join(s.x(dist), s.tint);
         this.rescued++;
-        const fixed = hx.repair(RESCUE_REPAIR);
+        addStat('rescued');
+        this.earn();
+        const fixed = hx.repair(this.perks.rescueRepair);
         this.coach.say(fixed > 0 ? `RESCUED! MEDICS PATCH THE HULL +${fixed}` : 'RESCUED!', 2, 0x5ad66f);
         s.destroy();
       } else if (s.state === 'lost') s.destroy();
@@ -613,7 +629,10 @@ export class MainScene extends Phaser.Scene {
     const dist = this.scroll.distance;
     const x = p.x(dist);
     const y = p.cy();
-    if (byPlayer) this.score += d.score;
+    if (byPlayer) {
+      this.score += d.score;
+      addStat('props');
+    }
     p.wreck();
     if (d.ruin) {
       // A building comes down: dust along its whole width, a rain of rubble, a long shudder, and the walkers under it are crushed.
@@ -713,7 +732,8 @@ export class MainScene extends Phaser.Scene {
   private card(lines: readonly [number, string, number, number][], menuY: number, items: { label: string; run: () => void }[], alpha = 0.6): void {
     this.dim.setFillStyle(0x0b0614, alpha).setVisible(true);
     for (const [y, text, scale, tint] of lines) this.ov.push(this.label(160, y, text, scale, tint, 32));
-    this.menu = new Menu(this, items.map((i) => ({ label: i.label, onSelect: i.run })), { x: 160, y: menuY, w: 130, h: 13, gap: 3, depth: 40 });
+    const tight = items.length > 3; // the level-clear card gets a fourth button when an upgrade pick is waiting
+    this.menu = new Menu(this, items.map((i) => ({ label: i.label, onSelect: i.run })), { x: 160, y: menuY, w: 130, h: tight ? 12 : 13, gap: tight ? 2 : 3, depth: 40 });
   }
 
   private die(): void {
@@ -722,6 +742,10 @@ export class MainScene extends Phaser.Scene {
     this.coach.hide();
     this.music?.stop();
     this.convoy?.cheer('scared');
+    addStat('deaths');
+    submitScore(this.score);
+    flushSave();
+    this.earn();
     this.card(
       [
         [46, 'SYSTEM FAILURE', 3, 0xff3846],
@@ -734,11 +758,6 @@ export class MainScene extends Phaser.Scene {
         { label: 'MAIN MENU', run: () => this.toMenu('Start') },
       ],
     );
-    try {
-      if (this.score > this.best) localStorage.setItem(BEST_KEY, String(this.score));
-    } catch {
-      /* storage unavailable */
-    }
   }
 
   /** The barrage after the boss gate has finished the level: results card, rank, next level unlocked. */
@@ -750,30 +769,59 @@ export class MainScene extends Phaser.Scene {
     this.convoy?.cheer('win', true);
     const hull = Math.max(0, Math.round(this.hexapod.hp));
     const last = this.levelIdx >= LEVELS.length - 1;
+    // Phase 8: write the level into the save, see what that opened (gear, achievements) and whether it earned an upgrade pick.
+    const had = unlockedGearIds();
+    const res = recordClear(this.level.def.id, { kills: this.score, hull, rescued: this.rescued, seen: this.seen, unbroken: !this.shieldBroke });
+    submitScore(this.score);
     this.unlocked = unlockLevels(this.levelIdx + 2);
+    this.earn();
+    const save = getSave();
+    if (res.first && !save.pending) {
+      // Only the first clear of a level pays a pick, and the three offers are fixed by the level (reopening cannot reroll them).
+      const options = rollOptions(this.levelIdx * 7 + save.stats.picks);
+      if (options.length > 0) {
+        save.pending = { level: this.levelIdx, options };
+        markDirty();
+      }
+    }
+    flushSave();
+    const fresh = newGearNames(had);
     const next = Math.min(LEVELS.length - 1, this.levelIdx + 1);
     const items = [
+      ...(save.pending ? [{ label: 'CHOOSE UPGRADE', run: () => this.toUpgrade(last ? undefined : next) }] : []),
       last ? { label: 'PLAY AGAIN', run: () => this.go(this.levelIdx) } : { label: 'NEXT LEVEL', run: () => this.go(next) },
       { label: 'LEVEL SELECT', run: () => this.toMenu('LevelSelect', { focus: last ? this.levelIdx : next }) },
       { label: 'MAIN MENU', run: () => this.toMenu('Start') },
     ];
+    const extra: [number, string, number, number][] = [];
+    if (this.seen > 0) extra.push([92, `RESCUED ${this.rescued} OF ${this.seen}`, 1, 0x5ad66f]);
+    if (fresh.length > 0) extra.push([101, 'UNLOCKED: ' + fresh[0], 1, 0x4ae8ff]);
+    if (fresh.length > 1) extra.push([109, fresh.length === 2 ? 'UNLOCKED: ' + fresh[1] : `AND ${fresh.length - 1} MORE UNLOCKED`, 1, 0x4ae8ff]);
     this.card(
       [
-        [44, last ? 'ALL LEVELS CLEAR' : 'LEVEL CLEAR', 3, 0x5ad66f],
-        [68, `${this.levelIdx + 1}/${LEVELS.length} ${this.level.def.name}`, 1, 0xffd25a],
-        [80, 'KILLS ' + this.score, 2, 0xffffff],
-        [96, `HULL ${hull}%   RANK ${rankFor(hull)}`, 2, 0xffffff],
-        ...(this.seen > 0 ? ([[108, `RESCUED ${this.rescued} OF ${this.seen}`, 1, 0x5ad66f]] as [number, string, number, number][]) : []),
+        [26, last ? 'ALL LEVELS CLEAR' : 'LEVEL CLEAR', 3, 0x5ad66f],
+        [48, `${this.levelIdx + 1}/${LEVELS.length} ${this.level.def.name}`, 1, 0xffd25a],
+        [58, 'KILLS ' + this.score, 2, 0xffffff],
+        [74, `HULL ${hull}%   RANK ${rankFor(hull)}`, 2, 0xffffff],
+        ...extra,
       ],
       118,
       items,
       0.4,
     );
-    try {
-      if (this.score > this.best) localStorage.setItem(BEST_KEY, String(this.score));
-    } catch {
-      /* storage unavailable */
-    }
+  }
+
+  /** Check the achievements against the save and pop up the ones that just passed. */
+  private earn(): void {
+    for (const a of checkAchievements()) this.toast.push(a.name);
+  }
+
+  /** Leave for the upgrade pick (it carries on to level `next`, or the level select after the last level). */
+  private toUpgrade(next?: number): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    this.music?.stop();
+    this.scene.start('Upgrade', { next });
   }
 
   update(time: number, delta: number): void {
@@ -789,6 +837,7 @@ export class MainScene extends Phaser.Scene {
     if (pf.restart && this.started && !this.menu) this.go(this.levelIdx);
     if (pf.pause && this.started) this.pauseGame();
     this.menu?.update(dt, pf);
+    this.toast.update(dt);
     if (this.leaving) return;
     const hx = this.hexapod;
     if (this.dead || this.won) {
@@ -797,7 +846,7 @@ export class MainScene extends Phaser.Scene {
       return;
     }
     if (!this.started) {
-      this.hud.draw({ started: false, hp: hx.hp, shield: hx.shield, recharging: false, time, mode: 'move', cyclePos: 0, beatFrac: 0, warn: false, beatsToLatch: 0, lever: 0.5 });
+      this.hud.draw({ started: false, hp: hx.hp, shield: hx.shield, shieldMax: hx.shieldMax, recharging: false, time, mode: 'move', cyclePos: 0, beatFrac: 0, warn: false, beatsToLatch: 0, lever: 0.5 });
       return;
     }
 
@@ -832,7 +881,10 @@ export class MainScene extends Phaser.Scene {
     if (mode !== this.lastMode) {
       if (this.lastMode === 'barrage') {
         // The barrage is over: the reactor cools down and the hull patches itself.
-        const fixed = hx.repair(BARRAGE_REPAIR);
+        const fixed = hx.repair(this.perks.barrageRepair);
+        addStat('barrages');
+        flushSave();
+        this.earn();
         if (fixed > 0) this.coach.say('HULL REPAIRED +' + fixed, 2);
         // A mini-boss that outlived the barrage after its own cycle pulls out.
         const b = this.boss;
@@ -888,7 +940,7 @@ export class MainScene extends Phaser.Scene {
       }
       const pattern = patternOf(beat.section);
       while (this.shotIdx < pattern.length && beat.sectionT + FIRE_LEAD >= pattern[this.shotIdx] * BEAT) {
-        this.fire(true);
+        this.fire(true, false, this.shotIdx);
         this.shotIdx++;
       }
     } else {
@@ -1041,7 +1093,7 @@ export class MainScene extends Phaser.Scene {
     const bb = this.boss;
     this.hud.setBoss(bb ? { name: bb.title, frac: Math.max(0, bb.hp / bb.maxHp), exposed: bb.exposed && !bb.dying, mini: bb.mini } : null);
     this.coach.update(dt, this.lesson, beat.barInCycle);
-    this.hud.draw({ started: true, hp: hx.hp, shield: hx.shield, recharging: hx.recharging, time, mode, cyclePos: p, beatFrac: beat.beatFrac, warn: beat.warn, beatsToLatch: beat.beatsToLatch, lever: hx.lever });
+    this.hud.draw({ started: true, hp: hx.hp, shield: hx.shield, shieldMax: hx.shieldMax, recharging: hx.recharging, time, mode, cyclePos: p, beatFrac: beat.beatFrac, warn: beat.warn, beatsToLatch: beat.beatsToLatch, lever: hx.lever });
     this.debug.update(delta, beat, this.beats.info());
   }
 }

@@ -12,7 +12,6 @@ import {
   HULL_DROP,
   HULL_MAX,
   HULL_PIVOT,
-  INVULN_TIME,
   LEAN_MAX,
   LEAN_RATE,
   LEAN_STEP,
@@ -22,7 +21,6 @@ import {
   NUDGE_SPEED,
   SHIELD_BREAK_DELAY,
   SHIELD_DELAY,
-  SHIELD_MAX,
   SHIELD_RATE,
   SPRITE_H,
   TILT_FOLLOW,
@@ -30,6 +28,8 @@ import {
   WALK_CYCLE_PX,
   WALK_FRAMES,
 } from '../config';
+import { equipped, TURRETS, type TurretDef } from '../data/gear';
+import { perkEffects } from '../data/perks';
 
 export interface HexapodInput {
   /** True while latching or barraging: legs are clamped, no nudging. */
@@ -78,8 +78,7 @@ const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.m
 const IDLE_FRAME = WALK_FRAMES;
 const LATCH_FRAME = WALK_FRAMES + 1;
 const FEET_ORIGIN_Y = (SPRITE_H - 2) / SPRITE_H; // feet are on row 45 of a 48 px frame
-const TURRET_Y = 35; // pivot height above the feet when the hull is not lowered
-const MUZZLE_LEN = 31; // pivot -> barrel tip
+const TURRET_Y = 35; // pivot height above the feet when the hull is not lowered (the swivel head's centre; barrel length: see data/gear.ts)
 
 /** Hull hit box (used for rams and enemy bolts): centred this far above the feet, with these half sizes. */
 export const HULL_CY = 24;
@@ -92,19 +91,29 @@ export const HULL_HALF_H = 16;
  * Three layered sprites share one origin: far legs, hull, near legs. The legs belong to the ground - they
  * are never offset, so the feet can never lift off it. Only the hull moves (it lowers while latching, and
  * is pressed 1 px DOWN onto the legs by each heavy shot - never up, so the hips cannot open a gap).
+ *
+ * The gun sits on a swivel (Phase 8): the fixed half is a slewing ring and saddle painted on the hull, the turning half is
+ * `head`, a ball that rotates with the aim angle over the gun's breech. The gun slides back under the ball on recoil.
+ * What the gun looks like, the leg tint and the perks (shield size, recharge rate, hit grace) come from the equipped gear.
  */
 export class Hexapod {
   readonly legsFar: Phaser.GameObjects.Sprite;
   readonly hull: Phaser.GameObjects.Sprite;
   readonly legsNear: Phaser.GameObjects.Sprite;
   readonly turret: Phaser.GameObjects.Image;
+  /** The rotating half of the swivel: a ball centred on the pivot that turns with the gun. */
+  readonly head: Phaser.GameObjects.Image;
+  /** Perk-adjusted numbers (shield capacity, recharge, hit grace). */
+  private readonly fx = perkEffects();
+  private gun: TurretDef = TURRETS[0];
+  private skinTint = 0xffffff;
   /** Screen y of the feet: the ground under the hexapod (it follows the terrain). */
   y = GY;
   x = ANCHOR_X;
   /** Hull points. Only damaged once the shield is down; patched a little at the end of every barrage. */
   hp = HULL_MAX;
   /** Shield points: takes hits first, recharges SHIELD_DELAY seconds after the last one. */
-  shield = SHIELD_MAX;
+  shield = this.fx.shieldMax;
   /** World-space turret angle in radians (always faces right). */
   aimAngle = 0;
   /** 0 = legs free, 1 = fully planted. Eases over LATCH_TIME. */
@@ -129,7 +138,22 @@ export class Hexapod {
     this.legsFar = mk('hex_far', IDLE_FRAME, 5.4);
     this.hull = mk('hex_hull', 0, 5.7);
     this.legsNear = mk('hex_near', IDLE_FRAME, 6);
-    this.turret = scene.add.image(0, 0, 'turret').setOrigin(6 / 36, 7 / 14).setDepth(7);
+    this.turret = scene.add.image(0, 0, TURRETS[0].key).setDepth(7);
+    this.head = scene.add.image(0, 0, 'turret_head').setDepth(7.1);
+    this.applyGear();
+  }
+
+  /** Shield capacity (50 plus the Shield Cells perk). */
+  get shieldMax(): number {
+    return this.fx.shieldMax;
+  }
+
+  /** Put the equipped gun and leg skin on the walker (called at start and when the Armory changes the loadout). */
+  applyGear(): void {
+    const g = equipped();
+    this.gun = g.turret;
+    this.skinTint = g.skin.tint;
+    this.turret.setTexture(this.gun.key).setOrigin(this.gun.pivot[0] / this.gun.size[0], this.gun.pivot[1] / this.gun.size[1]);
   }
 
   /** True while the legs are planted or still moving to/from planted (the world must not scroll then). */
@@ -160,7 +184,7 @@ export class Hexapod {
 
   /** True while the shield is coming back (the wait is over and it is not full yet). */
   get recharging(): boolean {
-    return this.shield < SHIELD_MAX && this.sinceHit >= this.rechargeAfter;
+    return this.shield < this.shieldMax && this.sinceHit >= this.rechargeAfter;
   }
 
   update(dt: number, inp: HexapodInput): void {
@@ -170,7 +194,7 @@ export class Hexapod {
     this.sinceHit += dt;
     // Braking (the lever pulled back) digs in: the shield comes back faster.
     const brake = Math.max(0, 0.5 - this.lever) * 2;
-    if (this.recharging) this.shield = Math.min(SHIELD_MAX, this.shield + SHIELD_RATE * (1 + BRAKE_RECHARGE * brake) * dt);
+    if (this.recharging) this.shield = Math.min(this.shieldMax, this.shield + SHIELD_RATE * this.fx.rechargeMul * (1 + BRAKE_RECHARGE * brake) * dt);
 
     // Planted feet must not slide: the nudge is cut hard (not eased) the moment the legs plant.
     if (planted || this.latch > 0) this.vx = 0;
@@ -241,19 +265,22 @@ export class Hexapod {
     const rx = tx - Math.cos(this.aimAngle) * this.kick;
     const ry = ty - Math.sin(this.aimAngle) * this.kick;
     this.turret.setPosition(inp.snap ? Math.round(rx) : rx, inp.snap ? Math.round(ry) : ry).setRotation(this.aimAngle);
+    // The swivel head stays on the mount (recoil only slides the gun back under it) and turns with the aim.
+    this.head.setPosition(inp.snap ? Math.round(tx) : tx, inp.snap ? Math.round(ty) : ty).setRotation(this.aimAngle);
 
     this.flash = Math.max(0, this.flash - dt);
     for (const s of [this.legsFar, this.hull, this.legsNear]) {
       if (this.flash > 0) s.setTintFill(0xffffff);
-      else s.clearTint();
+      else if (s === this.hull || this.skinTint === 0xffffff) s.clearTint();
+      else s.setTint(this.skinTint); // the skin only tints the legs
     }
   }
 
   /** Tip of the gun barrel in screen space. */
   muzzle(): { x: number; y: number } {
     return {
-      x: this.turret.x + Math.cos(this.aimAngle) * MUZZLE_LEN,
-      y: this.turret.y + Math.sin(this.aimAngle) * MUZZLE_LEN,
+      x: this.turret.x + Math.cos(this.aimAngle) * this.gun.muzzle,
+      y: this.turret.y + Math.sin(this.aimAngle) * this.gun.muzzle,
     };
   }
 
@@ -280,7 +307,7 @@ export class Hexapod {
     const hull = n - soaked;
     this.hp -= hull;
     const broke = soaked > 0 && this.shield <= 0;
-    this.inv = INVULN_TIME;
+    this.inv = this.fx.invuln;
     this.sinceHit = 0;
     this.rechargeAfter = this.shield <= 0 ? SHIELD_BREAK_DELAY : SHIELD_DELAY;
     if (hull > 0) this.flash = 0.08;

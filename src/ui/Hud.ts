@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { BARRAGE_END, CYC, H, HULL_MAX, LATCH_START, SHIELD_MAX, W } from '../config';
+import { BARRAGE_END, CYC, H, HULL_MAX, LATCH_START, W } from '../config';
 import type { Mode } from '../types';
 
 type BitmapText = Phaser.GameObjects.BitmapText;
@@ -17,8 +17,9 @@ export interface BossHud {
 export interface HudState {
   started: boolean;
   hp: number;
-  /** Shield points, and whether it is recharging right now. */
+  /** Shield points, the capacity (upgrade perks raise it) and whether it is recharging right now. */
   shield: number;
+  shieldMax: number;
   recharging: boolean;
   /** Scene time in ms (for the blink of an empty shield). */
   time: number;
@@ -115,7 +116,7 @@ export class Hud {
     // Shield (cyan; flashes white while it recharges, the frame blinks red when it is all the way down) over the hull bar.
     const down = s.shield <= 0;
     if (down && Math.floor(s.time / 180) % 2 === 0) g.fillStyle(0xff3846, 1).fillRect(5, 3, 62, 1).fillRect(5, 8, 62, 1).fillRect(5, 3, 1, 6).fillRect(66, 3, 1, 6);
-    g.fillStyle(s.recharging && Math.floor(s.time / 90) % 2 === 0 ? 0xe8ffff : 0x4ae8ff, 1).fillRect(6, 4, Math.max(0, Math.round((60 * s.shield) / SHIELD_MAX)), 4);
+    g.fillStyle(s.recharging && Math.floor(s.time / 90) % 2 === 0 ? 0xe8ffff : 0x4ae8ff, 1).fillRect(6, 4, Math.max(0, Math.round((60 * s.shield) / s.shieldMax)), 4);
     g.fillStyle(s.hp > 30 ? 0x5ad66f : 0xff3846, 1).fillRect(6, 11, Math.max(0, Math.round((60 * s.hp) / HULL_MAX)), 4);
     const bw = 120;
     const a = Math.round((bw * BARRAGE_END) / CYC);

@@ -55,8 +55,9 @@ export const MAX_USER_OFFSET = 0.25; // calibration is clamped to +-250 ms
 
 export const FONT_CHARS = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:!/-%+';
 
-export const BEST_KEY = 'hexapod_best';
-export const UNLOCK_KEY = 'hexapod_unlocked'; // localStorage key: how many levels the player may start (1-based count)
+export const BEST_KEY = 'hexapod_best'; // legacy (before Phase 8): read once to migrate into the save, see systems/save.ts
+export const UNLOCK_KEY = 'hexapod_unlocked'; // legacy: how many levels the player may start (1-based count)
+export const SAVE_KEY = 'hexapod_save'; // Phase 8: the whole save game as one JSON document
 
 // Phase 7: shield (Halo style). The shield takes every hit first and recharges when left alone; the hull is only
 // damaged once the shield is all the way down (damage that overflows the shield carries over to the hull).
@@ -109,3 +110,8 @@ export const BOSS_DEATH_TIME = 2.6; // seconds a boss spends blowing up (a mini-
 export const VICTORY_DELAY = 2.4; // seconds after the last boss is gone (and the final barrage is over) before the card appears
 
 export const TOUCH_KEY = 'hexapod_touch'; // localStorage: '1' / '0' forces the on-screen buttons on / off (default: on for touch devices)
+
+// Phase 8: loading screen. The bar is always shown for at least this long after the last asset has arrived, so the player gets a
+// beat to see everything is ready (and a cached reload does not flash by in a frame).
+export const LOAD_HOLD = 1.0; // seconds the full bar and READY stay on screen
+export const LOAD_FADE = 0.3; // seconds of fade-out into the start menu

@@ -1,12 +1,16 @@
 import Phaser from 'phaser';
 import { H, W } from './config';
+import { AchievementsScene } from './scenes/AchievementsScene';
+import { ArmoryScene } from './scenes/ArmoryScene';
 import { BootScene } from './scenes/BootScene';
 import { CalibrationScene } from './scenes/CalibrationScene';
 import { CreditsScene } from './scenes/CreditsScene';
 import { LevelSelectScene } from './scenes/LevelSelectScene';
+import { LoadScene } from './scenes/LoadScene';
 import { MainScene } from './scenes/MainScene';
 import { PauseScene } from './scenes/PauseScene';
 import { StartScene } from './scenes/StartScene';
+import { UpgradeScene } from './scenes/UpgradeScene';
 import { applyDisplay, zoomFor } from './systems/display';
 
 // Pixel-perfect ON: the largest integer zoom that fits the window. OFF: fit the window exactly (see systems/display.ts).
@@ -21,7 +25,7 @@ const game = new Phaser.Game({
   antialias: false,
   input: { gamepad: true },
   scale: { mode: Phaser.Scale.NONE, zoom: zoomFor() },
-  scene: [BootScene, StartScene, LevelSelectScene, CreditsScene, MainScene, PauseScene, CalibrationScene],
+  scene: [BootScene, LoadScene, StartScene, LevelSelectScene, ArmoryScene, AchievementsScene, UpgradeScene, CreditsScene, MainScene, PauseScene, CalibrationScene],
 });
 
 game.events.once(Phaser.Core.Events.READY, () => applyDisplay(game));

@@ -217,3 +217,11 @@ See `roadmap.md`.
   results card waits `VICTORY_DELAY` seconds after the boss is gone and the finishing barrage is over; the hexapod is untouchable
   and the leftovers go up in a chain meanwhile.
 - Art: `python3 tools/gen_terrain_assets.py` (separate from `gen_assets.py`, which draws from one global random sequence).
+
+
+## Phase 8: loading, gear and progression
+- **Loading screen** (`src/scenes/LoadScene.ts`): preloads everything, shows the file count, and holds the full bar for a second (`LOAD_HOLD` in `config.ts`).
+- **Swivel turret**: the gun turns on a ball-and-ring swivel on the hull. `python3 tools/gen_gear_assets.py` redraws the swivel head and the three guns.
+- **Save**: `localStorage` key `hexapod_save` (JSON). The ERASE SAVE button in the Armory wipes it (press twice).
+- **Armory**: turrets, leg skins and barrage patterns; locked ones show how to unlock them.
+- **Upgrades**: clear a level for the first time to pick one of three perks. **Achievements**: 16, listed from the start menu.
