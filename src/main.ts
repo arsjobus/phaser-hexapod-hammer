@@ -9,6 +9,7 @@ import { LevelSelectScene } from './scenes/LevelSelectScene';
 import { LoadScene } from './scenes/LoadScene';
 import { MainScene } from './scenes/MainScene';
 import { PauseScene } from './scenes/PauseScene';
+import { SettingsScene } from './scenes/SettingsScene';
 import { StartScene } from './scenes/StartScene';
 import { UpgradeScene } from './scenes/UpgradeScene';
 import { applyDisplay, zoomFor } from './systems/display';
@@ -25,7 +26,7 @@ const game = new Phaser.Game({
   antialias: false,
   input: { gamepad: true },
   scale: { mode: Phaser.Scale.NONE, zoom: zoomFor() },
-  scene: [BootScene, LoadScene, StartScene, LevelSelectScene, ArmoryScene, AchievementsScene, UpgradeScene, CreditsScene, MainScene, PauseScene, CalibrationScene],
+  scene: [BootScene, LoadScene, StartScene, LevelSelectScene, ArmoryScene, AchievementsScene, UpgradeScene, CreditsScene, MainScene, PauseScene, SettingsScene, CalibrationScene],
 });
 
 game.events.once(Phaser.Core.Events.READY, () => applyDisplay(game));

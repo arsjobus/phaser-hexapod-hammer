@@ -128,8 +128,19 @@ missions: tiny people (and military ambulances, trucks and jeeps) trail behind i
 - [ ] Retry from the lesson reached (needs a run-cycle offset in `BeatClock`; the save system is ready for it)
 - [ ] Play-test: perk strength (all numbers in `perkEffects()`), the fan / sweep patterns against bosses, unlock pacing (levels 1-6 for the guns), the load screen hold time
 
-## Phase 9 - Polish and release
-- [ ] SFX and hit feedback/juice
-- [ ] Leg-by-leg damage and overheat
-- [ ] Touch support (controller is in since Phase 7), pause menu, settings (volume, audio offset)
-- [ ] itch.io page, cover art, release packaging
+## Phase 8.5 - Gear rework  (DONE, pending play-test)
+- [x] Walker skins are whole sets: legs (tint) and chassis (its own recoloured hull sheet per skin); the Armory row is "WALKER SKIN: HULL AND LEGS"
+- [x] Turret ladder by barrel count: LONG LANCE (1, free) -> TWIN REAPER (2, level 3) -> TRIPLE HAMMER (3, level 6). One round per barrel from that barrel's tip, damage split between them (wider spread, same damage)
+- [x] Barrage ladder from wild to precise: SCATTER (free) -> FAN (level 2) -> STREAM (level 4) -> FOCUS (level 8); SWEEP stays an achievement side-grade
+- [x] Old saves naming now-locked gear fall back to the starters; the Armory marks what is really equipped
+- [ ] Play-test: scatter width against bosses on levels 1-3, whether the Lance can clear the early waves, unlock pacing (levels 2, 3, 4, 6, 8)
+
+## Phase 9 - Polish and release  (DONE, pending play-test)
+- [x] SFX and hit feedback: synthesised sounds (`systems/sfx.ts`), kill pops, hull-hit pulse, sparks and tinks on bosses, muzzle smoke (the Phase 3 leftover), hot-gun glow
+- [x] Leg-by-leg damage: wounds on the nearest leg slow the walk, show as smoke and sparks, are patched one per barrage; HUD leg pips
+- [x] Overheat: gun heat bar, light cannon locks at 100 and resumes at 40; brake / planted legs cool, pushing heats; the barrage is exempt; COOLANT LINES perk
+- [x] Settings: volume (music, SFX), mute, audio offset and calibration, shake, flashes, pixel-perfect, touch; from the start menu and the pause menu
+- [x] Touch support and the pause menu (done in 7.6, now with settings)
+- [x] Release: `npm run package` checks and zips to `release/`, cover and banner art (`npm run cover`), itch.io page text and upload steps (`release/itch-page.md`), version 1.0.0 shown on the start menu
+- [ ] Play-test: heat numbers (`HEAT_*`), leg slow (`LEG_*`), SFX balance against the music on a few devices, settings on touch and pad
+- [ ] After 1.0: alternate tracks (needs music + per-track beat maps), retry from the lesson reached, hazards on bar lines, bridges and pits, airstrike set pieces

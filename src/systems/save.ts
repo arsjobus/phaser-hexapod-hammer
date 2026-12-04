@@ -72,7 +72,7 @@ export interface SaveData {
   pending: PendingPick | null;
 }
 
-export const DEFAULT_LOADOUT: Loadout = { turret: 'hammer', skin: 'steel', barrage: 'stream' };
+export const DEFAULT_LOADOUT: Loadout = { turret: 'lance', skin: 'steel', barrage: 'scatter' };
 
 function fresh(): SaveData {
   return {

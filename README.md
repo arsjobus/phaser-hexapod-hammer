@@ -20,9 +20,11 @@ Requires Node 20+.
 `dist/` layout: `index.html`, `bundle/` (JS), `assets/` (sprites + audio).
 
 ## Ship to itch.io
-    npm run package      # build, then zip the CONTENTS of dist/ -> hexapod-hammer-itch.zip
+    npm run package      # build, check dist/, zip its CONTENTS -> release/hexapod-hammer-v<version>-itch.zip
+    npm run cover        # redraw release/cover_630x500.png and banner_1280x720.png from the game's own sprites
 
-Upload the zip as "HTML", tick "This file will be played in the browser", set viewport to 960x540 (3x zoom).
+Upload the zip as "HTML", tick "This file will be played in the browser", set viewport to 960x540 (3x zoom). The packager refuses to
+zip a build with absolute URLs, source maps or missing audio/art. Page text, tags and the upload steps: `release/itch-page.md`.
 
 ## Project layout
     src/main.ts               game bootstrap + integer zoom
@@ -141,7 +143,7 @@ sets it; the last device used wins. P (gamepad Y) toggles pixel-perfect: ON is i
 whole-pixel drawing, OFF fits the window with smooth filtering and sub-pixel motion (remembered in localStorage).
 
 ## Menus (Phase 7.5)
-`StartScene` (the first screen after loading) has START / CONTINUE, LEVEL SELECT, PIXEL PERFECT, SOUND, CALIBRATE AUDIO and
+`StartScene` (the first screen after loading) has START / CONTINUE, LEVEL SELECT, ARMORY, ACHIEVEMENTS, SETTINGS and
 CREDITS. `LevelSelectScene` shows the ten levels as cards (name, locked state) with the selected level's palette, convoy and
 details previewed behind it. `CreditsScene` (text in `src/data/credits.ts`) has a BACK button to the start scene. Every
 button list is a `ui/Menu.ts`: click / tap, arrows or WASD + ENTER / SPACE (ESC goes back), or d-pad / left stick + A
@@ -223,5 +225,29 @@ See `roadmap.md`.
 - **Loading screen** (`src/scenes/LoadScene.ts`): preloads everything, shows the file count, and holds the full bar for a second (`LOAD_HOLD` in `config.ts`).
 - **Swivel turret**: the gun turns on a ball-and-ring swivel on the hull. `python3 tools/gen_gear_assets.py` redraws the swivel head and the three guns.
 - **Save**: `localStorage` key `hexapod_save` (JSON). The ERASE SAVE button in the Armory wipes it (press twice).
-- **Armory**: turrets, leg skins and barrage patterns; locked ones show how to unlock them.
+- **Armory**: turrets, walker skins and barrage patterns; locked ones show how to unlock them.
 - **Upgrades**: clear a level for the first time to pick one of three perks. **Achievements**: 16, listed from the start menu.
+
+## Phase 8.5 / 9: gear rework
+- **Turrets are a ladder by barrel count.** LONG LANCE (1 barrel, starter) -> TWIN REAPER (2, clear level 3) -> TRIPLE HAMMER (3, clear level 6).
+  Every trigger pull fires one round from each barrel, fanned by the gun's `spread`. The pull's damage is split between the rounds
+  (`total / barrels`), so more barrels is wider cover, not more damage. Barrel offsets and spread live in `TURRETS` (`src/data/gear.ts`).
+- **Barrage patterns are a ladder from wild to precise.** SCATTER (starter) -> FAN (level 2) -> STREAM (level 4) -> FOCUS (level 8, the best).
+  SWEEP (achievement) is a side-grade. Patterns only change the aim of each raid-fire round, never its beat.
+- **Walker skins are whole sets.** A skin recolours the legs (a tint) AND the chassis (its own sheet, `hexapod_hull_<id>.png`, made by
+  `tools/gen_gear_assets.py` from `hexapod_hull.png`, so run `tools/gen_assets.py` first; the skin table in that script must match `SKINS`).
+- An old save that names gear which is now locked quietly falls back to the starter item.
+
+## Phase 9: juice, legs, heat, settings, release
+- **Sound effects** (`systems/sfx.ts`): synthesised with Web Audio, no files. Light and raid-fire shots are deliberately quiet so the music's
+  barrage stays the cue. Volume is the SFX setting; M mutes everything.
+- **Hit feedback**: floating `+N` on kills, sparks on exposed boss plating (dull tinks on armour), red screen-edge pulse on hull hits, muzzle smoke,
+  a glowing hot gun. No hit-stop on purpose: freezing the game would pull it off the music clock.
+- **Leg damage** (`systems/legs.ts`): a hit that reaches the hull wounds the nearest leg (two wounds for a hit of 10+). Each wound slows the walk 2.5%
+  (never below 70%); legs smoke and spark; the barrage patches one wound. Six pips on the HUD (green / yellow / orange / red).
+- **Gun heat** (`systems/heat.ts`, numbers in `config.ts`): light-cannon rounds add heat; braking and planted legs cool it fast, pushing forward slowly.
+  At 100 the light cannon locks until 40. The barrage never adds heat and is never locked. One barrel never gets hot, two only when pushing for long,
+  three as soon as the player stays forward. COOLANT LINES is a new perk.
+- **Settings** (`SETTINGS` on the start menu, and in the pause menu): music and SFX volume, mute, audio offset (5 ms steps) and calibration,
+  screen shake (off / half / full), screen flashes, pixel-perfect, touch buttons (auto / on / off). Stored under `hexapod_settings`.
+- **Release**: `npm run package` writes `release/hexapod-hammer-v<version>-itch.zip` after checking the build; `release/itch-page.md` has the page copy.

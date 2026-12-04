@@ -72,7 +72,7 @@ export class CalibrationScene extends Phaser.Scene {
   }
 
   private leave(): void {
-    this.scene.start('Start');
+    this.scene.start('Settings'); // Phase 9: calibration lives in the settings now
   }
 
   private reset(): void {

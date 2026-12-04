@@ -17,14 +17,14 @@ export class Bullet {
     y: number,
     angle: number,
     readonly heavy: boolean,
-    /** Extra damage from upgrade perks (Phase 8). */
-    bonus = 0,
+    /** What this round does. A volley's damage is split between its barrels (Phase 9): a three-barrel gun fires 3 rounds of a third. */
+    dmg: number,
   ) {
     const speed = heavy ? 420 : 280;
     this.sprite = scene.add.image(x, y, heavy ? 'bullet_b' : 'bullet_s').setRotation(angle).setDepth(8);
     this.vx = Math.cos(angle) * speed;
     this.vy = Math.sin(angle) * speed;
-    this.dmg = (heavy ? 3 : 1) + bonus;
+    this.dmg = dmg;
     this.life = heavy ? 0.8 : 1.0;
   }
 

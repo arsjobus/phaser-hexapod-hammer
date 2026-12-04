@@ -1,9 +1,11 @@
 import { defineConfig } from 'vite';
+import pkg from './package.json';
 
 // `base: './'` keeps every URL relative so the build works from any sub-path
 // (itch.io serves HTML5 games from a nested folder).
 export default defineConfig({
   base: './',
+  define: { __VERSION__: JSON.stringify(pkg.version) }, // shown on the start menu; the one place it is written is package.json
   publicDir: 'public', // public/assets/** is copied to dist/assets/**
   build: {
     outDir: 'dist',

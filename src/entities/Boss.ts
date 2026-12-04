@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { FLYER_MIN_Y, GY } from '../config';
 import { RIGS, openKey, type BossDef, type RigDef } from '../data/bosses';
+import { settle } from '../systems/damage';
 import type { Particles } from '../systems/particles';
 import { BossBrain, type BossCtx, type BossEvents } from './bossBrain';
 import type { Contact, Hexapod } from './Hexapod';
@@ -229,7 +230,7 @@ export class Boss {
   /** Damage from a bullet. Armor lets only a fraction through; returns the damage dealt. */
   hurt(dmg: number): number {
     const dealt = dmg * (this.exposed ? 1 : this.def.armor);
-    this.hp -= dealt;
+    this.hp = settle(this.hp - dealt);
     this.flash = this.exposed ? 0.05 : 0.02;
     if (!this.enraged && this.def.enraged && this.hp > 0 && this.hp < this.maxHp / 2) {
       this.enraged = true;

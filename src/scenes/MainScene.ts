@@ -9,12 +9,14 @@
 import Phaser from 'phaser';
 import {
   BEAT,
+  BIG_HIT,
   BOSS_DEATH_TIME,
   CYCLE_BEATS,
   FIRE_LEAD,
   FOOT_SPAN,
   GY,
   H,
+  LEG_MAX,
   MAX_ENEMIES,
   MAX_JOINED,
   PACE_MAX,
@@ -49,12 +51,15 @@ import { BeatClock } from '../systems/beatClock';
 import { BeatFx } from '../systems/beatFx';
 import { isPixelPerfect, togglePixelPerfect } from '../systems/display';
 import { FEED_STOCK, FeedDirector, type FodderType } from '../systems/feed';
+import { GunHeat } from '../systems/heat';
 import { PadInput } from '../systems/gamepad';
 import { onKey } from '../systems/keys';
 import { Particles } from '../systems/particles';
 import { addStat, bestScore, rankFor, recordClear, submitScore, unlockLevels, unlockedLevels } from '../systems/progress';
 import { flushSave, getSave, markDirty } from '../systems/save';
 import { ScrollSystem } from '../systems/scroll';
+import { flashesOn, musicVolume, shakeScale } from '../systems/settings';
+import { sfx } from '../systems/sfx';
 import { ShieldFx } from '../systems/shieldFx';
 import { Terrain } from '../systems/terrain';
 import { TerrainView } from '../systems/terrainView';
@@ -84,6 +89,15 @@ export class MainScene extends Phaser.Scene {
   private perks = perkEffects();
   private barrage: BarrageDef = equipped().barrage;
   private shieldBroke = false;
+  // Phase 9: gun heat, leg wounds, hit feedback
+  private heat = new GunHeat();
+  private heatWarned = false;
+  private legWarned = false;
+  private legFxT = 0;
+  private hurtFlash = 0;
+  private shieldDown = false;
+  private lastTick = -1;
+  private pops = 0;
   private debug!: DebugOverlay;
   private beatFx!: BeatFx;
   private shieldFx!: ShieldFx;
@@ -164,6 +178,14 @@ export class MainScene extends Phaser.Scene {
     this.perks = perkEffects();
     this.barrage = equipped().barrage;
     this.shieldBroke = false;
+    this.heat.reset();
+    this.heatWarned = false;
+    this.legWarned = false;
+    this.legFxT = 0;
+    this.hurtFlash = 0;
+    this.shieldDown = false;
+    this.lastTick = -1;
+    this.pops = 0;
     validatePerks();
     this.levelIdx = Math.min(this.levelIdx, this.unlocked - 1);
     this.level = buildLevel(this.levelIdx);
@@ -324,7 +346,7 @@ export class MainScene extends Phaser.Scene {
     this.dim.setVisible(false);
     this.ov.forEach((o) => o.destroy());
     this.ov = [];
-    this.music = this.sound.add('music', { loop: true, volume: 0.9 });
+    this.music = this.sound.add('music', { loop: true, volume: musicVolume() });
     this.beats.bind(this.music);
     // The seek MUST be passed to play(): Phaser's play() calls resetConfig(), which zeroes a seek that was given to
     // sound.add(). That silently started the track at 0:00 while the clock assumed START_AT, so the audio ran exactly
@@ -334,30 +356,47 @@ export class MainScene extends Phaser.Scene {
     if (this.levelIdx < 3) this.time.delayedCall(3400, () => !this.dead && !this.won && this.coach.say('BRAKE FOR SURVIVORS. PUSH FOR BONUS.', 3.5, 0xffe9a8));
   }
 
-  /** `accent`: a light shot that lands on a kick of the beat map gets the bigger flash and a harder recoil. */
-  /** `shot` is the round's number within the barrage: the equipped barrage pattern (Phase 8) decides how raid-fire rounds fan out. */
-  private fire(heavy: boolean, accent = false, shot = 0): void {
+  /**
+   * One trigger pull (Phase 9): one round from EACH barrel of the equipped gun, fanned out by the gun's spread (see
+   * `barrelShots` in data/gear.ts). The pull's damage is split between its rounds, so a wider gun covers more ground and does not
+   * hit harder; a single barrel puts everything into one round. Returns the number of barrels that fired.
+   * `accent`: a light shot that lands on a kick of the beat map gets the bigger flash and a harder recoil.
+   * `shot`: the round's number within the barrage; the equipped barrage pattern (Phase 8) decides how raid-fire rounds fan out.
+   */
+  private fire(heavy: boolean, accent = false, shot = 0): number {
     const hx = this.hexapod;
-    const m = hx.muzzle();
-    const a = hx.aimAngle + (heavy ? this.barrage.offset(shot, Math.random) : (Math.random() - 0.5) * 0.02);
-    this.bullets.push(new Bullet(this, m.x, m.y, a, heavy, heavy ? this.perks.heavyBonus : 0));
-    const f = this.add
-      .sprite(m.x, m.y, 'flash', heavy ? Phaser.Math.Between(1, 2) : accent ? 1 : 0)
-      .setOrigin(3 / 16, 0.5)
-      .setRotation(a)
-      .setDepth(9);
-    this.time.delayedCall(heavy ? 45 : 35, () => f.destroy());
+    const tips = hx.barrelShots();
+    const jitter = heavy ? this.barrage.offset(shot, Math.random) : (Math.random() - 0.5) * 0.02;
+    const total = heavy ? 3 + this.perks.heavyBonus : 1;
+    for (const t of tips) {
+      const a = t.angle + jitter;
+      this.bullets.push(new Bullet(this, t.x, t.y, a, heavy, total / tips.length));
+      const f = this.add
+        .sprite(t.x, t.y, 'flash', heavy ? Phaser.Math.Between(1, 2) : accent ? 1 : 0)
+        .setOrigin(3 / 16, 0.5)
+        .setRotation(a)
+        .setDepth(9);
+      this.time.delayedCall(heavy ? 45 : 35, () => f.destroy());
+      // Muzzle smoke (the Phase 3 leftover): a wisp off a barrel after raid fire, and off a hot gun on the light cannon.
+      if (Math.random() < (heavy ? 0.3 : this.heat.frac * 0.5)) this.particles.smoke(t.x, t.y, 14, 0x8a8aa0, 0.35);
+      if (heavy) {
+        const c = this.add.image(hx.turret.x, hx.turret.y - 2, 'casing').setDepth(9);
+        this.particles.add({ s: c, vx: -(20 + Math.random() * 30), vy: -(40 + Math.random() * 40), g: 320, life: 0.7, fade: true });
+      }
+    }
     if (heavy) {
-      // casing + recoil + shake
-      const c = this.add.image(hx.turret.x, hx.turret.y - 2, 'casing').setDepth(9);
-      this.particles.add({ s: c, vx: -(20 + Math.random() * 30), vy: -(40 + Math.random() * 40), g: 320, life: 0.7, fade: true });
       this.shake = Math.max(this.shake, 2.2);
       hx.recoil(4);
       if (Math.random() < 0.5) {
         const f = hx.footPoint(Math.floor(Math.random() * 6));
         this.particles.puff(f.x, f.y - 1, 1, 0xb89aa8, 25);
       }
-    } else hx.recoil(accent ? 2.5 : 1.5);
+      sfx.play('heavy');
+    } else {
+      hx.recoil(accent ? 2.5 : 1.5);
+      sfx.play('shot', { gain: accent ? 1.3 : 1 });
+    }
+    return tips.length;
   }
 
   private spawn(order: SpawnOrder): void {
@@ -373,6 +412,7 @@ export class MainScene extends Phaser.Scene {
     const m = e.muzzle();
     const a = Math.atan2(hx.y - HULL_CY - m.y, hx.x - m.x);
     this.shots.push(new EnemyShot(this, m.x, m.y, a, e.def.shotSpeed ?? 90, e.def.shotDmg ?? 5));
+    sfx.play('shot', { pitch: 0.75, gain: 1.2 });
     const f = this.add.sprite(m.x, m.y, 'flash', 0).setOrigin(3 / 16, 0.5).setRotation(a).setDepth(9).setTint(0xff4060);
     this.time.delayedCall(60, () => f.destroy());
   }
@@ -388,10 +428,13 @@ export class MainScene extends Phaser.Scene {
   private kill(e: Enemy): void {
     // Pushing forward pays: up to x1.5 at the end of the lever.
     const push = 1 + PUSH_BONUS * Math.max(0, this.hexapod.lever - 0.5) * 2;
-    this.score += Math.max(1, Math.round(e.def.score * push));
+    const pts = Math.max(1, Math.round(e.def.score * push));
+    this.score += pts;
     addStat('kills');
     this.earn();
     const big = e.def.box.w >= 28;
+    sfx.play('boom', { gain: big ? 1.2 : 0.65, pitch: big ? 0.8 : 1.15 });
+    this.scorePop(e.sprite.x, e.def.ground ? e.sprite.y - e.def.box.h : e.sprite.y - 6, pts);
     const b = this.add
       .sprite(e.sprite.x, e.def.ground ? e.sprite.y - e.def.box.h / 2 : e.sprite.y, 'boom')
       .setDepth(9)
@@ -416,7 +459,17 @@ export class MainScene extends Phaser.Scene {
     const r = hx.takeHit(Math.max(1, Math.round(n * this.lesson.dmgScale * this.perks.dmgTakenMul)));
     if (!r) return;
     this.shake = Math.max(this.shake, r.hull > 0 ? 2 : 1);
+    if (r.shield > 0) sfx.play('shieldHit');
+    if (r.hull > 0) {
+      // Past the shield: the hull rings, the screen edge pulses red, and the nearest leg is wounded (two wounds for a big hit).
+      sfx.play('hullHit');
+      this.hurtFlash = 1;
+      this.shake = Math.max(this.shake, 3);
+      for (let i = 0; i < (r.hull >= BIG_HIT ? 2 : 1); i++) this.woundLeg(c.x);
+    }
     if (r.broke) {
+      sfx.play('shieldBreak');
+      this.hurtFlash = Math.max(this.hurtFlash, 0.6);
       this.shieldBroke = true;
       this.shieldFx.shatter(hx);
       this.coach.say('SHIELD DOWN!', 2, 0xff3846);
@@ -424,6 +477,44 @@ export class MainScene extends Phaser.Scene {
       this.shake = Math.max(this.shake, 3);
     }
     if (hx.hp <= 0) this.die();
+  }
+
+  /** Phase 9: a hit reached the hull at screen x. The nearest leg takes a wound: sparks and smoke now, a slower walk until patched. */
+  private woundLeg(x: number): void {
+    const w = this.hexapod.hurtLeg(x);
+    if (!w) return;
+    const f = this.hexapod.footPoint(w.leg);
+    this.particles.sparks(f.x, f.y - 16, 8, 0xffd25a, 70);
+    this.particles.smoke(f.x, f.y - 18, 0, 0x15101c, 1);
+    sfx.play('legHit');
+    if (w.level >= LEG_MAX) this.coach.say('LEG CRIPPLED! THE WALK SLOWS', 2.4, 0xff3846);
+    else if (!this.legWarned) {
+      this.legWarned = true;
+      this.coach.say('LEG HIT! THE BARRAGE PATCHES IT', 2.6, 0xff9628);
+    }
+  }
+
+  /** A floating "+N" that rises off a kill (at most a few at a time, so a barrage does not bury the screen in numbers). */
+  private scorePop(x: number, y: number, n: number): void {
+    if (this.pops >= 6) return;
+    this.pops++;
+    const t = this.add.bitmapText(x, y, 'px', '+' + n).setOrigin(0.5, 1).setTint(0xffe9a8).setDepth(25);
+    this.tweens.add({
+      targets: t,
+      y: y - 14,
+      alpha: 0,
+      duration: 650,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        t.destroy();
+        this.pops--;
+      },
+    });
+  }
+
+  /** A full-screen flash, unless the player turned flashes off in the settings. */
+  private flashScreen(ms: number, r: number, g: number, b: number): void {
+    if (flashesOn()) this.cam.flash(ms, r, g, b);
   }
 
   /** An explosion sprite (scale 1 small, 2 big, 3 boss). */
@@ -440,6 +531,7 @@ export class MainScene extends Phaser.Scene {
     this.boss = Boss.create(this, bossDef(gate.boss), { title: gate.title, mini, hpMul: this.level.def.hpMul, tint: gate.tint }, runBeat);
     this.bossCycle = gate.cycle;
     this.coach.say('WARNING: ' + gate.title, 3, 0xff3846);
+    sfx.play('alarm');
     this.shake = Math.max(this.shake, 2);
   }
 
@@ -448,6 +540,7 @@ export class MainScene extends Phaser.Scene {
     const m = b.muzzle();
     const a = Math.atan2(hx.y - HULL_CY - m.y, hx.x - m.x) + shot.offset;
     this.shots.push(new EnemyShot(this, m.x, m.y, a, shot.speed, shot.dmg, 0xff9a40));
+    sfx.play('shot', { pitch: 0.55, gain: 1.5 });
     const f = this.add.sprite(m.x, m.y, 'flash', 1).setOrigin(3 / 16, 0.5).setRotation(a).setDepth(9).setTint(0xff6040);
     this.time.delayedCall(60, () => f.destroy());
     b.recoil(b.rig.frame[0] >= 60 ? 3 : 2);
@@ -485,13 +578,15 @@ export class MainScene extends Phaser.Scene {
       const x = b.x + (Math.random() - 0.5) * w;
       const y = b.cy + (Math.random() - 0.5) * h;
       this.boom(x, y, Math.random() < 0.2 + 0.4 * prog ? 2 : 1);
+      sfx.play('boom', { gain: 0.7 + 0.5 * prog, pitch: 0.9 - 0.3 * prog });
       this.particles.sparks(x, y, 4, 0xffd25a, 70);
       if (Math.random() < 0.6) this.particles.smoke(x, y, 0, 0x15101c, 1.3);
       this.shake = Math.max(this.shake, 1.5 + 2.5 * prog);
     }
     if (this.bossDyingT <= 0) {
       const big = !b.mini;
-      this.cam.flash(big ? 320 : 180, 255, 236, 190);
+      this.flashScreen(big ? 320 : 180, 255, 236, 190);
+      sfx.play('bigBoom', { gain: big ? 1.2 : 0.9, pitch: big ? 0.85 : 1.1 });
       for (let i = 0; i < (big ? 5 : 3); i++) this.boom(b.x + (Math.random() - 0.5) * w * 0.8, b.cy + (Math.random() - 0.5) * h * 0.8, 3);
       this.boom(b.x, b.cy, 3);
       const ring = this.add.circle(b.x, b.cy, 6).setStrokeStyle(2, 0xffe9a8).setDepth(9.5);
@@ -635,6 +730,7 @@ export class MainScene extends Phaser.Scene {
     }
     p.wreck();
     if (d.ruin) {
+      sfx.play('crumble');
       // A building comes down: dust along its whole width, a rain of rubble, a long shudder, and the walkers under it are crushed.
       p.settling = 1.4;
       const w = d.box.w;
@@ -644,6 +740,7 @@ export class MainScene extends Phaser.Scene {
       this.shake = Math.max(this.shake, 4.5);
       for (const e of this.enemies) if (!e.dead && e.def.ground && Math.abs(e.x - x) < w / 2 + 4) this.crush(e, 8);
     } else {
+      sfx.play('crumble', { gain: 0.6, pitch: 1.3 });
       this.particles.debris(x, y, d.blast ? 16 : 10, d.debris, 60, 90);
       this.particles.puff(x, p.baseY - 2, 4, 0xb89aa8, 40);
       this.shake = Math.max(this.shake, d.blast ? 3 : 1);
@@ -660,7 +757,8 @@ export class MainScene extends Phaser.Scene {
   /** An explosive prop goes up: everything inside the radius is hurt, and other barrels chain. */
   private explode(x: number, y: number, r: number, dmg: number): void {
     this.boom(x, y, 2);
-    this.cam.flash(80, 255, 220, 160);
+    this.flashScreen(80, 255, 220, 160);
+    sfx.play('boom', { gain: 1, pitch: 0.9 });
     this.particles.sparks(x, y, 10, 0xffd25a, 90);
     for (const e of this.enemies) if (!e.dead && Math.hypot(e.x - x, e.cy - y) < r + e.def.box.w / 2) this.crush(e, dmg);
     const b = this.boss;
@@ -677,6 +775,7 @@ export class MainScene extends Phaser.Scene {
     const pk = this.pockets.find((q) => q.slab === slab);
     if (!pk) return;
     pk.folk.forEach((f) => f.free());
+    sfx.play('rescue');
     this.coach.say(pk.folk.length > 1 ? 'FREE! THEY RUN FOR THE CONVOY' : 'FREE! RUN FOR THE CONVOY', 2.2, 0xffe9a8);
     this.convoy?.cheer('mini', true);
   }
@@ -699,6 +798,8 @@ export class MainScene extends Phaser.Scene {
   };
 
   private readonly onResumed = (): void => {
+    (this.music as Phaser.Sound.WebAudioSound | undefined)?.setVolume(musicVolume()); // the settings may have changed while paused
+    this.cam.setRoundPixels(isPixelPerfect());
     this.sound.resumeAll();
     this.beats.release();
   };
@@ -738,6 +839,7 @@ export class MainScene extends Phaser.Scene {
 
   private die(): void {
     this.dead = true;
+    sfx.play('lose');
     this.hud.setBoss(null);
     this.coach.hide();
     this.music?.stop();
@@ -763,6 +865,7 @@ export class MainScene extends Phaser.Scene {
   /** The barrage after the boss gate has finished the level: results card, rank, next level unlocked. */
   private win(): void {
     this.won = true;
+    sfx.play('win');
     this.hud.setBoss(null);
     this.coach.hide();
     this.music?.stop();
@@ -813,7 +916,10 @@ export class MainScene extends Phaser.Scene {
 
   /** Check the achievements against the save and pop up the ones that just passed. */
   private earn(): void {
-    for (const a of checkAchievements()) this.toast.push(a.name);
+    for (const a of checkAchievements()) {
+      this.toast.push(a.name);
+      sfx.play('toast');
+    }
   }
 
   /** Leave for the upgrade pick (it carries on to level `next`, or the level select after the last level). */
@@ -846,13 +952,21 @@ export class MainScene extends Phaser.Scene {
       return;
     }
     if (!this.started) {
-      this.hud.draw({ started: false, hp: hx.hp, shield: hx.shield, shieldMax: hx.shieldMax, recharging: false, time, mode: 'move', cyclePos: 0, beatFrac: 0, warn: false, beatsToLatch: 0, lever: 0.5 });
+      this.hud.draw({ started: false, hp: hx.hp, shield: hx.shield, shieldMax: hx.shieldMax, recharging: false, time, mode: 'move', cyclePos: 0, beatFrac: 0, warn: false, beatsToLatch: 0, lever: 0.5, heat: 0, overheated: false, legs: hx.legs.wounds, hurt: 0 });
       return;
     }
 
     // ---------- music clock -> beat, bar, phase
     const beat = this.beats.update(dt);
     const { mode, p } = beat;
+    // The latch warning ticks once per beat (a higher tick on the last one), on the music's own clock.
+    if (beat.warn) {
+      const n = Math.ceil(beat.beatsToLatch);
+      if (n !== this.lastTick) {
+        this.lastTick = n;
+        sfx.play('tick', { pitch: n <= 1 ? 1.5 : 1 });
+      }
+    } else this.lastTick = -1;
     // The level ends with the barrage after the boss has gone down (the boss gate loops until it is dead). Phase 7.6: the card
     // waits for the boss to finish exploding and then for a beat of quiet, so the blow-up is never cut off.
     if (this.finishing && !this.victory) {
@@ -876,16 +990,25 @@ export class MainScene extends Phaser.Scene {
         this.particles.puff(f.x, f.y - 1, 2, 0xb89aa8, 50);
       }
       if (planted) this.shake = Math.max(this.shake, 3);
+      sfx.play(planted ? 'clank' : 'release', { gain: planted ? 0.8 : 0.6 });
       this.lastPlanted = planted;
     }
     if (mode !== this.lastMode) {
       if (this.lastMode === 'barrage') {
         // The barrage is over: the reactor cools down and the hull patches itself.
         const fixed = hx.repair(this.perks.barrageRepair);
+        const patched = hx.legs.repairOne(); // Phase 9: the barrage also patches one leg wound, worst leg first
         addStat('barrages');
         flushSave();
         this.earn();
-        if (fixed > 0) this.coach.say('HULL REPAIRED +' + fixed, 2);
+        const said: string[] = [];
+        if (fixed > 0) said.push('HULL REPAIRED +' + fixed);
+        if (patched !== null) said.push('LEG PATCHED');
+        if (said.length > 0) this.coach.say(said.join('  '), 2);
+        if (this.heat.value > 20) {
+          for (const t of hx.barrelShots()) this.particles.smoke(t.x, t.y, 16, 0xc8d0e0, 0.7);
+          sfx.play('vent', { gain: 0.6 });
+        }
         // A mini-boss that outlived the barrage after its own cycle pulls out.
         const b = this.boss;
         if (b && b.mini && !b.dying && b.brain.state !== 'retreat' && beat.cycle > this.bossCycle) {
@@ -907,7 +1030,7 @@ export class MainScene extends Phaser.Scene {
     const grade = Phaser.Math.Clamp(hx.tilt, -0.6, 0.6); // negative = climbing
     const slopeMul = 1 + (grade > 0 ? grade * SLOPE_DRAG * 0.5 : grade * SLOPE_DRAG);
     this.scroll.snap = snap;
-    this.scroll.update(dt, planted || hx.legsPlanted, beat.slow * pace * slopeMul);
+    this.scroll.update(dt, planted || hx.legsPlanted, beat.slow * pace * slopeMul * hx.legs.speedMul); // wounded legs slow the walk (Phase 9)
     this.terrainView.update(this.scroll.distance, snap);
     const fx = this.beatFx.update(beat, this.terrainView.surface);
     if (fx.edge && fx.accent && mode === 'latch' && !planted) this.shake = Math.max(this.shake, 1);
@@ -926,9 +1049,33 @@ export class MainScene extends Phaser.Scene {
       snap,
       ground: this.hexGround(),
     });
+    // Phase 9: the gun cools (fast when braking, planted, or with coolant), shows its heat, and steams when locked.
+    if (this.heat.update(dt, hx.lever, planted || hx.legsPlanted, this.perks.coolMul)) {
+      this.coach.say('GUN COOLED', 1.5, 0x4ae8ff);
+      sfx.play('vent');
+    }
+    hx.heatGlow = this.heat.frac;
+    if (this.heat.locked && Math.random() < dt * 14) for (const t of hx.barrelShots()) this.particles.smoke(t.x, t.y, 12, 0xc8d0e0, 0.5);
+    // A little chime when a broken shield is whole again.
+    if (hx.shield <= 0) this.shieldDown = true;
+    else if (this.shieldDown && hx.shield >= hx.shieldMax) {
+      this.shieldDown = false;
+      sfx.play('shieldBack');
+    }
     this.shieldFx.update(dt, hx, snap);
     this.convoy?.update({ dt, time, hexX: hx.x, scroll: this.scroll.speed, planted: planted || hx.legsPlanted, snap, groundAt: this.groundAt });
     this.updateWorld(dt, time, snap);
+    // Wounded legs smoke, and the worse ones throw sparks.
+    this.legFxT -= dt;
+    if (this.legFxT <= 0) {
+      this.legFxT = 0.12;
+      hx.legs.wounds.forEach((w, i) => {
+        if (w <= 0) return;
+        const f = hx.footPoint(i);
+        if (Math.random() < 0.18 * w) this.particles.smoke(f.x, f.y - 16, 0, 0x2a2430, 0.9);
+        if (w >= 2 && Math.random() < 0.12 * w) this.particles.sparks(f.x, f.y - 18, 2, 0xffd25a, 40);
+      });
+    }
 
     // ---------- weapons
     if (mode === 'barrage') {
@@ -948,7 +1095,17 @@ export class MainScene extends Phaser.Scene {
       const eighth = Math.floor((beat.runBeat + FIRE_LEAD / BEAT) * 2);
       if (eighth !== this.lastEighth) {
         this.lastEighth = eighth;
-        this.fire(false, beat.accent && eighth % 2 === 0);
+        // Phase 9: an overheated light cannon is locked until it has cooled; the raid fire above is never locked or heated.
+        if (!this.heat.locked) {
+          const barrels = this.fire(false, beat.accent && eighth % 2 === 0);
+          if (this.heat.add(barrels)) {
+            this.coach.say('GUN OVERHEAT! BRAKE TO COOL IT', 2.4, 0xff3846);
+            sfx.play('overheat');
+          } else if (!this.heatWarned && this.heat.frac > 0.75) {
+            this.heatWarned = true;
+            this.coach.say('GUN GETTING HOT. BRAKE TO COOL IT', 2.4, 0xffb060);
+          }
+        }
       }
     }
 
@@ -1050,6 +1207,7 @@ export class MainScene extends Phaser.Scene {
         e.hurt(b.dmg);
         this.particles.puff(b.sprite.x, b.sprite.y, 2, 0xffd25a, 30);
         if (e.hp <= 0) this.kill(e);
+        else sfx.play('hit');
         if (!b.pierces) {
           b.destroy();
           break;
@@ -1071,6 +1229,8 @@ export class MainScene extends Phaser.Scene {
       bs.hurt(b.dmg);
       // Orange sparks when the plating is open, dull grey tinks when the armor turns the round.
       this.particles.puff(b.sprite.x, b.sprite.y, 2, bs.exposed ? 0xffd25a : 0x9aa4c0, 30);
+      if (bs.exposed) this.particles.sparks(b.sprite.x, b.sprite.y, 2, 0xffd25a, 40);
+      sfx.play(bs.exposed ? 'hit' : 'tink');
       if (bs.hp <= 0 && !bs.dying) this.killBoss(bs);
       if (!b.pierces) b.destroy();
     }
@@ -1081,10 +1241,12 @@ export class MainScene extends Phaser.Scene {
 
     // ---------- camera is fixed (the world scrolls instead); it only carries screen shake
     this.shake = Math.max(0, this.shake - dt * 14);
+    this.hurtFlash = Math.max(0, this.hurtFlash - dt * 3);
+    const shakeNow = this.shake * shakeScale(); // the settings can halve the shake or turn it off
     if (snap) {
-      const sh = Math.round(this.shake);
+      const sh = Math.round(shakeNow);
       this.cam.setScroll(sh ? (Math.random() < 0.5 ? -sh : sh) : 0, sh ? (Math.random() < 0.5 ? -sh : sh) : 0);
-    } else this.cam.setScroll((Math.random() * 2 - 1) * this.shake, (Math.random() * 2 - 1) * this.shake);
+    } else this.cam.setScroll((Math.random() * 2 - 1) * shakeNow, (Math.random() * 2 - 1) * shakeNow);
 
     this.hud.setKills(this.score);
     this.hud.setRescue(this.rescued, this.seen);
@@ -1093,7 +1255,7 @@ export class MainScene extends Phaser.Scene {
     const bb = this.boss;
     this.hud.setBoss(bb ? { name: bb.title, frac: Math.max(0, bb.hp / bb.maxHp), exposed: bb.exposed && !bb.dying, mini: bb.mini } : null);
     this.coach.update(dt, this.lesson, beat.barInCycle);
-    this.hud.draw({ started: true, hp: hx.hp, shield: hx.shield, shieldMax: hx.shieldMax, recharging: hx.recharging, time, mode, cyclePos: p, beatFrac: beat.beatFrac, warn: beat.warn, beatsToLatch: beat.beatsToLatch, lever: hx.lever });
+    this.hud.draw({ started: true, hp: hx.hp, shield: hx.shield, shieldMax: hx.shieldMax, recharging: hx.recharging, time, mode, cyclePos: p, beatFrac: beat.beatFrac, warn: beat.warn, beatsToLatch: beat.beatsToLatch, lever: hx.lever, heat: this.heat.frac, overheated: this.heat.locked, legs: hx.legs.wounds, hurt: this.hurtFlash });
     this.debug.update(delta, beat, this.beats.info());
   }
 }

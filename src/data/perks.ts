@@ -25,6 +25,7 @@ export const PERKS: readonly PerkDef[] = [
   { id: 'plating', name: 'REACTIVE PLATING', blurb: '8% LESS DAMAGE TAKEN', max: 3 },
   { id: 'slugs', name: 'HEAVY SLUGS', blurb: '+1 DAMAGE ON RAID FIRE ROUNDS', max: 2 },
   { id: 'reflex', name: 'QUICK REFLEXES', blurb: '+0.15 S OF GRACE AFTER A HIT', max: 2 },
+  { id: 'coolant', name: 'COOLANT LINES', blurb: 'THE GUN COOLS 25% FASTER', max: 3 },
 ];
 
 export const perkById = (id: string): PerkDef | undefined => PERKS.find((p) => p.id === id);
@@ -49,6 +50,8 @@ export interface PerkEffects {
   heavyBonus: number;
   /** Seconds of invulnerability after a hit. */
   invuln: number;
+  /** Multiplier on how fast the light cannon cools (Phase 9). */
+  coolMul: number;
 }
 
 export function perkEffects(): PerkEffects {
@@ -60,6 +63,7 @@ export function perkEffects(): PerkEffects {
     dmgTakenMul: Math.pow(0.92, stacks('plating')),
     heavyBonus: stacks('slugs'),
     invuln: INVULN_TIME + 0.15 * stacks('reflex'),
+    coolMul: 1 + 0.25 * stacks('coolant'),
   };
 }
 

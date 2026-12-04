@@ -3,6 +3,7 @@ import { GY, W } from '../config';
 import { ENEMIES, type EnemyDef, type EnemyType } from '../data/enemies';
 import { slotX, slotY } from '../data/waves';
 import type { SpawnOrder } from '../systems/waves';
+import { settle } from '../systems/damage';
 import { EnemyBrain, type BrainCtx, type BrainEvents } from './enemyBrain';
 import type { Contact, Hexapod } from './Hexapod';
 
@@ -101,7 +102,7 @@ export class Enemy {
   }
 
   hurt(dmg: number): void {
-    this.hp -= dmg;
+    this.hp = settle(this.hp - dmg);
     this.flash = 0.05;
   }
 

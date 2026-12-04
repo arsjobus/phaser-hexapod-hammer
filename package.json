@@ -1,6 +1,6 @@
 {
   "name": "phaser-hexapod-hammer",
-  "version": "0.6.0",
+  "version": "1.0.0",
   "private": true,
   "description": "HEXAPOD HAMMER - a music-synced 2D side-scroller built with Phaser 3 and TypeScript",
   "type": "module",
@@ -11,10 +11,11 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "clean": "rimraf dist",
-    "assets": "python3 tools/gen_assets.py",
+    "assets": "python3 tools/gen_assets.py && python3 tools/gen_terrain_assets.py && python3 tools/gen_gear_assets.py",
     "build": "npm run clean && npm run typecheck && vite build",
     "preview": "vite preview",
-    "package": "npm run build && node scripts/package.mjs"
+    "package": "npm run build && node scripts/package.mjs",
+    "cover": "python3 tools/gen_cover.py"
   },
   "dependencies": {
     "phaser": "^3.90.0"

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { FONT_CHARS } from '../config';
+import { sfx } from '../systems/sfx';
 
 /**
  * Boot (Phase 8): loads the one tiny asset the loading screen itself needs - the pixel font - registers it, and hands over to
@@ -30,6 +31,7 @@ export class BootScene extends Phaser.Scene {
         lineSpacing: 0,
       }),
     );
+    sfx.bind(this.sound); // the synthesised effects share the game's audio context
     this.scene.start('Load');
   }
 }

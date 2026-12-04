@@ -3,7 +3,7 @@ import { ANCHOR_X, GY, H, LOAD_FADE, LOAD_HOLD, W } from '../config';
 import { RIGS, openKey } from '../data/bosses';
 import { VEHICLES } from '../data/convoy';
 import { ENEMIES } from '../data/enemies';
-import { TURRETS } from '../data/gear';
+import { equipped, SKINS, TURRETS } from '../data/gear';
 import { PROPS, RUBBLE_FRAME, RUBBLE_KEY } from '../data/props';
 import { Hexapod } from '../entities/Hexapod';
 
@@ -108,6 +108,7 @@ export class LoadScene extends Phaser.Scene {
       L.image(key, `assets/${key}.png`);
     };
     for (const k of ['hex_far', 'hex_hull', 'hex_near']) sheet('HEXAPOD', k, 72, 48, `assets/hexapod_${k.slice(4)}.png`);
+    for (const sk of SKINS) if (sk.hullKey !== 'hex_hull') sheet('HEXAPOD', sk.hullKey, 72, 48, `assets/hexapod_hull_${sk.id}.png`);
     for (const t of TURRETS) image('HEXAPOD', t.key);
     image('HEXAPOD', 'turret_head');
     sheet('HEXAPOD', 'flash', 16, 16);
@@ -126,7 +127,7 @@ export class LoadScene extends Phaser.Scene {
   /** The walker needs its three leg/hull sheets, the equipped gun and the swivel head; build it as soon as they are all in. */
   private tryWalker(): void {
     if (this.walker || this.leaving) return;
-    const need = ['hex_far', 'hex_hull', 'hex_near', 'turret_head', ...TURRETS.map((t) => t.key)];
+    const need = ['hex_far', 'hex_hull', 'hex_near', 'turret_head', equipped().skin.hullKey, ...TURRETS.map((t) => t.key)];
     if (!need.every((k) => this.textures.exists(k))) return;
     const hx = new Hexapod(this);
     // The hexapod's parts are placed in absolute coordinates, so they ride in a container that carries them along the bar.

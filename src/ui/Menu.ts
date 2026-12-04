@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { PadFrame } from '../systems/gamepad';
 import { onKey } from '../systems/keys';
+import { sfx } from '../systems/sfx';
 
 type BitmapText = Phaser.GameObjects.BitmapText;
 type Text = string | (() => string);
@@ -147,6 +148,7 @@ export class Menu {
     if (i === this.sel || i < 0 || i >= this.rows.length) return;
     this.sel = i;
     this.refresh();
+    sfx.play('click');
     this.onChange?.(i);
   }
 
@@ -177,6 +179,7 @@ export class Menu {
   private activate(): void {
     if (!this.active || !this.enabled(this.sel)) return;
     this.rows[this.sel].item.onSelect();
+    sfx.play('select'); // after the press, so a volume button is heard at its new volume
   }
 
   /** Per-frame: the gamepad, and the start-up grace period. */

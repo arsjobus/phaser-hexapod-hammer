@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import { GY } from '../config';
 import { PROPS, type PropDef, type PropKind } from '../data/props';
+import { settle } from '../systems/damage';
 import type { Terrain } from '../systems/terrain';
 
 /**
@@ -62,7 +63,7 @@ export class Prop {
   /** Take damage. Returns true on the hit that destroys it. */
   hurt(dmg: number): boolean {
     if (this.wrecked) return false;
-    this.hp -= dmg;
+    this.hp = settle(this.hp - dmg);
     // Buildings take a steady barrage: no white flash on them, or a whole skyline would strobe.
     if (!this.def.pass) this.flash = 0.05;
     if (this.hp <= 0) return true;

@@ -18,6 +18,13 @@ along +x. `muzzle` in src/data/gear.ts is the distance from the pivot to the bar
   turret_reaper.png  38x14  TWIN REAPER   (two fat shrouded barrels)           muzzle 33
   turret_lance.png   48x14  LONG LANCE    (one long barrel, scope, big brake)  muzzle 43
   turret_head.png    12x12  the rotating swivel head (centre = the pivot)
+
+Phase 9 adds the CHASSIS SKINS: a skin is a whole walker set, legs AND hull. The legs are recoloured in-game with a multiply
+tint; the hull gets its own recoloured sheet here (hexapod_hull_<id>.png), so the glow strip can change colour instead of
+being muddied by a tint. This needs hexapod_hull.png, so run tools/gen_assets.py first. The skin table below must match
+SKINS in src/data/gear.ts (id, tint, glow):
+
+  hexapod_hull_desert.png  hexapod_hull_arctic.png  hexapod_hull_ember.png  hexapod_hull_void.png
 """
 import os
 from PIL import Image, ImageDraw
@@ -111,7 +118,47 @@ def long_lance():
     return im
 
 
+# id -> (multiply tint for the grey armour, glow strip colour). Keep in step with SKINS in src/data/gear.ts.
+SKINS = {
+    "desert": ((0xFF, 0xD9, 0xA0), (255, 190, 70)),
+    "arctic": ((0xBF, 0xE4, 0xFF), (90, 220, 255)),
+    "ember": ((0xFF, 0x9A, 0x82), (255, 70, 50)),
+    "void": ((0xC7, 0xA0, 0xFF), (200, 90, 255)),
+}
+GLOW_1, GLOW_2 = (255, 150, 40), (196, 86, 30)  # the two oranges of the steel hull's glow strip and lights
+
+
+def chassis_skin(hull, tint, glow):
+    """Recolour the steel hull sheet: the glow oranges become `glow`, every other opaque pixel except the red lens and the
+    yellow spark is multiplied by `tint` (the same way the game tints the legs), so hull and legs read as one set."""
+    out = hull.copy()
+    px = out.load()
+    keep = {(255, 56, 70), (255, 224, 90)}
+    for y in range(out.height):
+        for x in range(out.width):
+            r, g, b, a = px[x, y]
+            if a == 0 or (r, g, b) in keep:
+                continue
+            if (r, g, b) == GLOW_1:
+                px[x, y] = (*glow, a)
+            elif (r, g, b) == GLOW_2:
+                px[x, y] = (int(glow[0] * 0.77), int(glow[1] * 0.77), int(glow[2] * 0.77), a)
+            else:
+                px[x, y] = (r * tint[0] // 255, g * tint[1] // 255, b * tint[2] // 255, a)
+    return out
+
+
+def chassis_skins():
+    src = os.path.join(OUT, "hexapod_hull.png")
+    if not os.path.exists(src):
+        raise SystemExit("hexapod_hull.png is missing - run tools/gen_assets.py first")
+    hull = Image.open(src).convert("RGBA")
+    for sid, (tint, glow) in SKINS.items():
+        chassis_skin(hull, tint, glow).save(f"{OUT}/hexapod_hull_{sid}.png")
+
+
 if __name__ == "__main__":
+    chassis_skins()
     head().save(f"{OUT}/turret_head.png")
     triple_hammer().save(f"{OUT}/turret.png")
     twin_reaper().save(f"{OUT}/turret_reaper.png")

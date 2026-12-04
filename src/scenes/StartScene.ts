@@ -4,7 +4,7 @@ import type { ConvoyDef } from '../data/convoy';
 import { Backdrop } from '../systems/backdrop';
 import { currentOffset } from '../systems/calibration';
 import { PadInput } from '../systems/gamepad';
-import { bindGlobalKeys, handleGlobalPad, pixelLabel, soundLabel, toggleMute, togglePixel } from '../systems/menuInput';
+import { bindGlobalKeys, handleGlobalPad } from '../systems/menuInput';
 import { unlockedLevels } from '../systems/progress';
 import { getSave } from '../systems/save';
 import { Menu, type MenuItem } from '../ui/Menu';
@@ -43,22 +43,15 @@ export class StartScene extends Phaser.Scene {
       { label: 'LEVEL SELECT', onSelect: () => this.scene.start('LevelSelect') },
       { label: 'ARMORY', onSelect: () => this.scene.start('Armory') },
       { label: 'ACHIEVEMENTS', onSelect: () => this.scene.start('Achievements') },
-      { label: () => pixelLabel(), onSelect: () => this.toggle(() => togglePixel(this)) },
-      { label: () => soundLabel(this), onSelect: () => this.toggle(() => toggleMute(this)) },
-      { label: 'CALIBRATE AUDIO', onSelect: () => this.scene.start('Calibrate') },
+      { label: 'SETTINGS', onSelect: () => this.scene.start('Settings') },
       { label: 'CREDITS', onSelect: () => this.scene.start('Credits') },
     );
-    this.menu = new Menu(this, items, { x: 244, y: 56, w: 118, h: 11, gap: 2 });
+    this.menu = new Menu(this, items, { x: 244, y: 60, w: 118, h: 12, gap: 3 });
     bindGlobalKeys(this, () => this.menu.refresh());
 
     const o = Math.round(currentOffset() * 1000);
     this.label(W / 2, H - 9, 'UP DOWN ENTER OR CLICK' + (o === 0 ? '' : `   AUDIO ${o > 0 ? '+' : '-'}${Math.abs(o)} MS`), 1, 0xffffff, 0.8, 41);
-    this.add.bitmapText(W - 3, H - 9, 'px', 'PHASE 8 PROTOTYPE').setOrigin(1, 0).setTint(0x8c7aa0).setDepth(41);
-  }
-
-  private toggle(fn: () => void): void {
-    fn();
-    this.menu.refresh();
+    this.add.bitmapText(W - 3, H - 9, 'px', 'V' + __VERSION__).setOrigin(1, 0).setTint(0x8c7aa0).setDepth(41);
   }
 
   private label(x: number, y: number, s: string, scale = 1, tint = 0xffffff, alpha = 1, depth = 31): void {

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { H, W } from '../config';
-import { gearOf, isUnlocked, unlockHint, validateGear, type GearItem, type GearKind } from '../data/gear';
+import { equipped, gearOf, isUnlocked, unlockHint, validateGear, type GearItem, type GearKind } from '../data/gear';
 import { Backdrop } from '../systems/backdrop';
 import { PadInput } from '../systems/gamepad';
 import { bindGlobalKeys, handleGlobalPad } from '../systems/menuInput';
@@ -18,12 +18,12 @@ interface Row {
 }
 const ROWS: readonly Row[] = [
   { kind: 'turret', title: 'TURRET', y: 22, w: 96, pitch: 100 },
-  { kind: 'skin', title: 'LEG SKIN', y: 51, w: 58, pitch: 62 },
-  { kind: 'barrage', title: 'BARRAGE PATTERN', y: 80, w: 72, pitch: 76 },
+  { kind: 'skin', title: 'WALKER SKIN: HULL AND LEGS', y: 51, w: 58, pitch: 62 },
+  { kind: 'barrage', title: 'BARRAGE PATTERN', y: 80, w: 58, pitch: 62 },
 ];
 
 /**
- * The Armory (Phase 8): equip any unlocked turret, leg skin and barrage pattern. The walking hexapod behind the panel shows
+ * The Armory (Phase 8): equip any unlocked turret, walker skin (hull and legs together) and barrage pattern. The walking hexapod behind the panel shows
  * the choice at once. Locked items can be highlighted to read how to unlock them. ERASE SAVE needs two presses.
  */
 export class ArmoryScene extends Phaser.Scene {
@@ -79,7 +79,7 @@ export class ArmoryScene extends Phaser.Scene {
   }
 
   private isEquipped(kind: GearKind, item: GearItem): boolean {
-    return isUnlocked(item) && getSave().loadout[kind] === item.id;
+    return isUnlocked(item) && equipped()[kind].id === item.id; // what is really in use, even if an old save names something now locked
   }
 
   /** Describe the highlighted item (the two buttons after the gear are not gear). */
