@@ -246,6 +246,6 @@ See `roadmap.md`.
   barrage stays the cue. Volume is the SFX setting; M mutes everything.
 - **Hit feedback**: floating `+N` on kills, sparks on exposed boss plating (dull tinks on armour), red screen-edge pulse on hull hits, muzzle smoke.
   No hit-stop on purpose: freezing the game would pull it off the music clock.
-- **Settings** (`SETTINGS` on the start menu, and in the pause menu): music and SFX volume, audio offset (5 ms steps) and calibration,
+- **Settings** (`SETTINGS` on the start menu): music and SFX volume, audio offset (5 ms steps) and calibration,
   screen shake (off / half / full), screen flashes, touch buttons (auto / on / off). Pixel-perfect rendering is always enabled.
 - **Release**: `npm run package` writes `release/hexapod-hammer-v<version>-itch.zip` after checking the build; `release/itch-page.md` has the page copy.

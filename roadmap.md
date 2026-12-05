@@ -138,8 +138,8 @@ missions: tiny people (and military ambulances, trucks and jeeps) trail behind i
 ## Phase 9 - Polish and release  (DONE, pending play-test)
 - [x] SFX and hit feedback: synthesised sounds (`systems/sfx.ts`), kill pops, hull-hit pulse, sparks and tinks on bosses, muzzle smoke (the Phase 3 leftover), hot-gun glow
 - [x] Overheat: gun heat bar, light cannon locks at 100 and resumes at 40; brake / planted legs cool, pushing heats; the barrage is exempt; COOLANT LINES perk
-- [x] Settings: volume (music, SFX), mute, audio offset and calibration, shake, flashes, touch; from the start menu and the pause menu
-- [x] Touch support and the pause menu (done in 7.6, now with settings)
+- [x] Settings: volume (music, SFX), mute, audio offset and calibration, shake, flashes, touch; from the start menu
+- [x] Touch support and the pause menu (done in 7.6)
 - [x] Release: `npm run package` checks and zips to `release/`, cover and banner art (`npm run cover`), itch.io page text and upload steps (`release/itch-page.md`), version 1.0.0 shown on the start menu
 - [ ] Play-test: heat numbers (`HEAT_*`), leg slow (`LEG_*`), SFX balance against the music on a few devices, settings on touch and pad
 - [ ] After 1.0: alternate tracks (needs music + per-track beat maps), retry from the lesson reached, hazards on bar lines, bridges and pits, airstrike set pieces

@@ -46,7 +46,8 @@ export class Controls {
       g.fillTriangle(cx + dir * 5, cy, cx - dir * 4, cy - 6, cx - dir * 4, cy + 6);
     };
     this.pads = { back: mk(4, 142, 30, 34, arrow(-1)), fwd: mk(38, 142, 30, 34, arrow(1)) };
-    this.pause = mk(4, 43, 22, 16, (g) => {
+    // Align pause with the shield and hull bars, with a 5 px gap after the hull bar.
+    this.pause = mk(5, 25, 22, 16, (g) => {
       g.fillStyle(0xffffff, 0.95).fillRect(7, 4, 3, 8).fillRect(12, 4, 3, 8);
     });
 
