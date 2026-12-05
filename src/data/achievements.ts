@@ -23,22 +23,22 @@ const levelCleared = (s: SaveData, n: number): boolean => {
 const anyLevel = (s: SaveData, f: (r: SaveData['levels'][string]) => boolean): boolean => Object.values(s.levels).some(f);
 
 export const ACHIEVEMENTS: readonly AchievementDef[] = [
-  { id: 'first_blood', name: 'FIRST BLOOD', desc: 'DESTROY YOUR FIRST ENEMY', test: (s) => s.stats.kills >= 1 },
+  { id: 'first_blood', name: 'FIRST BLOOD', desc: 'DESTROY 1 ENEMY', test: (s) => s.stats.kills >= 1 },
   { id: 'centurion', name: 'CENTURION', desc: 'DESTROY 100 ENEMIES', test: (s) => s.stats.kills >= 100 },
   { id: 'hammerfall', name: 'HAMMERFALL', desc: 'DESTROY 1000 ENEMIES', test: (s) => s.stats.kills >= 1000 },
   { id: 'first_clear', name: 'FIRST CLEAR', desc: 'CLEAR LEVEL 1', test: (s) => levelCleared(s, 1) },
   { id: 'halfway', name: 'HALFWAY THERE', desc: 'CLEAR LEVEL 5', test: (s) => levelCleared(s, 5) },
   { id: 'finale', name: 'JOURNEYS END', desc: 'CLEAR LEVEL 10', test: (s) => levelCleared(s, 10) },
-  { id: 'rank_s', name: 'RANK S', desc: 'EARN AN S RANK ON ANY LEVEL', test: (s) => anyLevel(s, (r) => r.rank === 'S') },
-  { id: 'unbroken', name: 'UNBROKEN', desc: 'CLEAR A LEVEL WITH THE SHIELD NEVER DOWN', test: (s) => anyLevel(s, (r) => r.unbroken) },
-  { id: 'flawless', name: 'FLAWLESS', desc: 'CLEAR A LEVEL WITH THE HULL AT 100%', test: (s) => anyLevel(s, (r) => r.hull >= 100) },
+  { id: 'rank_s', name: 'RANK S', desc: 'EARN S RANK', test: (s) => anyLevel(s, (r) => r.rank === 'S') },
+  { id: 'unbroken', name: 'UNBROKEN', desc: 'CLEAR WITH SHIELD INTACT', test: (s) => anyLevel(s, (r) => r.unbroken) },
+  { id: 'flawless', name: 'FLAWLESS', desc: 'CLEAR WITH FULL HULL', test: (s) => anyLevel(s, (r) => r.hull >= 100) },
   { id: 'mini_down', name: 'MINI-BOSS DOWN', desc: 'DESTROY A MINI-BOSS', test: (s) => s.stats.minis >= 1 },
   { id: 'boss_down', name: 'BOSS DOWN', desc: 'DESTROY A LEVEL BOSS', test: (s) => s.stats.bosses >= 1 },
   { id: 'rescuer', name: 'RESCUER', desc: 'RESCUE 10 SURVIVORS', test: (s) => s.stats.rescued >= 10 },
-  { id: 'all_saved', name: 'NO ONE LEFT BEHIND', desc: 'FREE EVERY TRAPPED SURVIVOR IN A LEVEL', test: (s) => anyLevel(s, (r) => r.allSaved) },
-  { id: 'bunker', name: 'BUNKER BUSTER', desc: 'DESTROY 50 PROPS AND BUILDINGS', test: (s) => s.stats.props >= 50 },
+  { id: 'all_saved', name: 'NO ONE LEFT BEHIND', desc: 'FREE ALL SURVIVORS IN A LEVEL', test: (s) => anyLevel(s, (r) => r.allSaved) },
+  { id: 'bunker', name: 'BUNKER BUSTER', desc: 'DESTROY 50 PROPS', test: (s) => s.stats.props >= 50 },
   { id: 'veteran', name: 'BARRAGE VETERAN', desc: 'SURVIVE 25 BARRAGES', test: (s) => s.stats.barrages >= 25 },
-  { id: 'loaded', name: 'FULLY LOADED', desc: 'MAX OUT ONE UPGRADE', test: () => anyMaxed() },
+  { id: 'loaded', name: 'FULLY LOADED', desc: 'MAX OUT AN UPGRADE', test: () => anyMaxed() },
 ];
 
 export const achievementById = (id: string): AchievementDef | undefined => ACHIEVEMENTS.find((a) => a.id === id);
