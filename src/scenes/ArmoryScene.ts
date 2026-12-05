@@ -59,6 +59,7 @@ export class ArmoryScene extends Phaser.Scene {
         items.push({
           label: item.name,
           sub: () => (this.isEquipped(row.kind, item) ? 'EQUIPPED' : isUnlocked(item) ? 'OWNED' : 'LOCKED'),
+          accent: () => this.isEquipped(row.kind, item),
           rect: { x: x0 + i * row.pitch, y: row.y, w: row.w, h: 20 },
           onSelect: () => this.equip(row.kind, item),
         });

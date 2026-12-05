@@ -30,7 +30,7 @@ const files = [];
 // The checks that matter on itch.io, where the game lives in a sub-folder of someone else's domain.
 const html = readFileSync(resolve(dist, 'index.html'), 'utf8');
 if (/(src|href)="\//.test(html)) fail('index.html has an absolute URL (src="/..."); it would break under itch.io. Keep `base: "./"`.');
-for (const must of ['assets/audio/hexapod_hammer.ogg', 'assets/audio/hexapod_hammer.mp3', 'assets/font.png', 'assets/hexapod_hull_void.png', 'assets/turret_lance.png']) {
+for (const must of ['hexapod_hammer', 'iron_dirge', 'neon_siege'].flatMap((t) => [`assets/audio/${t}.ogg`, `assets/audio/${t}.mp3`]).concat(['assets/font.png', 'assets/hexapod_hull_void.png', 'assets/turret_lance.png'])) {
   if (!existsSync(resolve(dist, must))) fail(`dist/${must} is missing.`);
 }
 const maps = files.filter((f) => f.endsWith('.map'));

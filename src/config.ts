@@ -1,26 +1,64 @@
 // Central constants. Timing values are derived from the beat map (src/data/beatmaps/), which is the single
 // source of truth for the track: BPM, cycle layout, barrage fire pattern.
-import { BARRAGE_SECTION, BEATMAP, LATCH_SECTION } from './data/beatmap';
+import { BARRAGE_SECTION, BEATMAP, LATCH_SECTION, setActiveBeatMap, type BeatMap } from './data/beatmap';
 
 export const W = 320;
 export const H = 180;
 export const GY = 152; // ground surface y
 
-export const BPM = BEATMAP.bpm;
-export const BEATS_PER_BAR = BEATMAP.beatsPerBar;
-export const BEAT = 60 / BPM; // one quarter note in seconds
-export const BAR = BEAT * BEATS_PER_BAR; // one bar in seconds
-export const STEP = BEAT / 4; // one 16th note in seconds
-export const CYC = BEATMAP.cycleBeats * BEAT; // barrage cycle length in seconds (20 s = 12 bars)
-export const TRACK = BEATMAP.lengthBeats * BEAT; // nominal track length in seconds (the real decoded length is read from the audio)
-export const CYCLES_PER_LOOP = BEATMAP.lengthBeats / BEATMAP.cycleBeats; // 4 barrages per pass of the track
-export const BARS_PER_CYCLE = BEATMAP.cycleBeats / BEATMAP.beatsPerBar; // 12
-export const CYCLE_BEATS = BEATMAP.cycleBeats; // 48
-export const BEATS_PER_LOOP = BEATMAP.lengthBeats; // 192 beats in one pass of the track
+/**
+ * Timing of the track that is playing. Alternate tracks (tempo variants) change these, so they are LIVE BINDINGS: `selectTrack(id)`
+ * recomputes them and every importer sees the new value. Never copy one into a module-level constant; read it where it is used.
+ * Everything measured in beats or bars (CYCLE_BEATS, BARS_PER_CYCLE, BEATS_PER_BAR) is the same on every track by design.
+ */
+function derive(m: BeatMap, barrage = BARRAGE_SECTION, latch = LATCH_SECTION) {
+  const beat = 60 / m.bpm;
+  return {
+    bpm: m.bpm,
+    beatsPerBar: m.beatsPerBar,
+    beat, // one quarter note in seconds
+    bar: beat * m.beatsPerBar, // one bar in seconds
+    step: beat / 4, // one 16th note in seconds
+    cyc: m.cycleBeats * beat, // barrage cycle length in seconds (20 s = 12 bars at 144 BPM)
+    track: m.lengthBeats * beat, // nominal track length in seconds (the real decoded length is read from the audio)
+    cyclesPerLoop: m.lengthBeats / m.cycleBeats, // 4 barrages per pass of the track
+    barsPerCycle: m.cycleBeats / m.beatsPerBar, // 12
+    cycleBeats: m.cycleBeats, // 48
+    beatsPerLoop: m.lengthBeats, // 192 beats in one pass of the track
+    barrageEnd: barrage.toBeat * beat, // seconds into the cycle (3.33 s at 144 BPM)
+    latchStart: latch.fromBeat * beat, // seconds into the cycle (16.67 s at 144 BPM)
+    telegraphBeats: m.telegraphBeats, // the warning ramp before the latch (the last bar of the advance)
+    startAt: m.startBeat * beat, // a run starts here, so the opening advance is not played over raid-fire music
+  };
+}
+const D0 = derive(BEATMAP);
+
+export let BPM = D0.bpm;
+export let BEATS_PER_BAR = D0.beatsPerBar;
+export let BEAT = D0.beat;
+export let BAR = D0.bar;
+export let STEP = D0.step;
+export let CYC = D0.cyc;
+export let TRACK = D0.track;
+export let CYCLES_PER_LOOP = D0.cyclesPerLoop;
+export let BARS_PER_CYCLE = D0.barsPerCycle;
+export let CYCLE_BEATS = D0.cycleBeats;
+export let BEATS_PER_LOOP = D0.beatsPerLoop;
+export let BARRAGE_END = D0.barrageEnd;
+export let LATCH_START = D0.latchStart;
+export let TELEGRAPH_BEATS = D0.telegraphBeats;
+export let START_AT = D0.startAt;
 export const MAX_ENEMIES = 45; // spawn cap
-export const BARRAGE_END = BARRAGE_SECTION.toBeat * BEAT; // seconds into the cycle (3.33 s)
-export const LATCH_START = LATCH_SECTION.fromBeat * BEAT; // seconds into the cycle (16.67 s)
-export const TELEGRAPH_BEATS = BEATMAP.telegraphBeats; // the warning ramp before the latch (the last bar of the advance)
+
+/** Switch to another track: its beat map becomes the active one and every timing constant above follows. Returns the map. */
+export function selectTrack(id: string): BeatMap {
+  const m = setActiveBeatMap(id);
+  const d = derive(m, m.sections.find((x) => x.mode === 'barrage'), m.sections.find((x) => x.mode === 'latch'));
+  BPM = d.bpm; BEATS_PER_BAR = d.beatsPerBar; BEAT = d.beat; BAR = d.bar; STEP = d.step; CYC = d.cyc; TRACK = d.track;
+  CYCLES_PER_LOOP = d.cyclesPerLoop; BARS_PER_CYCLE = d.barsPerCycle; CYCLE_BEATS = d.cycleBeats; BEATS_PER_LOOP = d.beatsPerLoop;
+  BARRAGE_END = d.barrageEnd; LATCH_START = d.latchStart; TELEGRAPH_BEATS = d.telegraphBeats; START_AT = d.startAt;
+  return m;
+}
 
 // Movement (Phase 2): the world scrolls, the hexapod stays anchored on the left of the screen.
 export const ANCHOR_X = Math.round(W * 0.28); // hexapod's resting screen x (~28% of the width)
@@ -43,7 +81,6 @@ export const HULL_PIVOT = 24; // px above the feet: the hull rocks about this he
 export const AUDIO_OFFSET = 0.0; // seconds - fixed per-build correction (players calibrate their own on top: see USER_OFFSET_KEY)
 // The track opens with a brutal burst at 0:00. A run starts on the beat map's `startBeat` (bar 2, 0:03.3), so the
 // opening advance is not played over raid-fire music; every later pass of the loop DOES barrage at 0:00.
-export const START_AT = BEATMAP.startBeat * BEAT;
 export const FIRE_LEAD = 1 / 60; // fire this many seconds early so the muzzle flash lands on the beat on screen
 
 // Phase 5: difficulty and feel
@@ -109,6 +146,13 @@ export const BOSS_DEATH_TIME = 2.6; // seconds a boss spends blowing up (a mini-
 export const VICTORY_DELAY = 2.4; // seconds after the last boss is gone (and the final barrage is over) before the card appears
 
 export const TOUCH_KEY = 'hexapod_touch'; // localStorage: '1' / '0' forces the on-screen buttons on / off (default: on for touch devices)
+
+// Game over: when the hull is gone the walker does not just vanish - the legs give out, the hull sags onto the ground, the
+// gun slumps and the wreck smoulders. The SYSTEM FAILURE card follows the final thud after COLLAPSE_HOLD seconds.
+export const COLLAPSE_TIME = 2.4; // seconds from the first sparks to the hull resting on the ground
+export const COLLAPSE_HOLD = 0.9; // seconds the wreck is left alone before the game-over card
+export const COLLAPSE_SINK = 8; // extra px the hull sinks below the planted position (HULL_DROP's last step is 4)
+export const COLLAPSE_PITCH = 0.16; // radians the hull noses down as the front legs fold
 
 // Phase 8: loading screen. The bar is always shown for at least this long after the last asset has arrived, so the player gets a
 // beat to see everything is ready (and a cached reload does not flash by in a frame).

@@ -3,7 +3,8 @@ import { ANCHOR_X, GY, H, LOAD_FADE, LOAD_HOLD, W } from '../config';
 import { RIGS, openKey } from '../data/bosses';
 import { VEHICLES } from '../data/convoy';
 import { ENEMIES } from '../data/enemies';
-import { equipped, SKINS, TURRETS } from '../data/gear';
+import { BEATMAPS, musicKey } from '../data/beatmap';
+import { SKINS, TURRETS } from '../data/gear';
 import { PROPS, RUBBLE_FRAME, RUBBLE_KEY } from '../data/props';
 import { Hexapod } from '../entities/Hexapod';
 
@@ -122,8 +123,10 @@ export class LoadScene extends Phaser.Scene {
     sheet('WORLD', RUBBLE_KEY, RUBBLE_FRAME[0], RUBBLE_FRAME[1]);
     sheet('WORLD', 'boom', 24, 24, 'assets/explosion.png');
     for (const k of ['bullet_s', 'bullet_b', 'bolt', 'casing', 'ground', 'terrain', 'sky', 'far', 'mid']) image('WORLD', k);
-    this.labels.set('music', 'MUSIC');
-    L.audio('music', ['assets/audio/hexapod_hammer.ogg', 'assets/audio/hexapod_hammer.mp3']);
+    for (const m of BEATMAPS) {
+      this.labels.set(musicKey(m.id), 'MUSIC ' + m.title);
+      L.audio(musicKey(m.id), [`assets/audio/${m.id}.ogg`, `assets/audio/${m.id}.mp3`]);
+    }
   }
 
   /** The walker needs its three leg/hull sheets, the equipped gun and the swivel head; build it as soon as they are all in. */

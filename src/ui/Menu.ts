@@ -17,6 +17,8 @@ export interface MenuItem {
   rect?: { x: number; y: number; w: number; h: number };
   /** Label scale (default 1). */
   scale?: number;
+  /** Highlight a persistent state such as currently equipped gear. */
+  accent?: () => boolean;
 }
 
 export interface MenuOpts {
@@ -140,9 +142,10 @@ export class Menu {
     this.rows.forEach((r, i) => {
       const on = this.enabled(i);
       const sel = i === this.sel && this.active;
-      r.bg.setFillStyle(sel ? FILL_SEL : FILL).setStrokeStyle(1, sel ? EDGE_SEL : EDGE).setAlpha(on ? 1 : 0.55);
-      r.text.setText(Menu.str(r.item.label)).setTint(!on ? 0x6a6080 : sel ? 0xffd25a : 0xffffff);
-      r.sub?.setText(Menu.str(r.item.sub ?? '')).setTint(!on ? 0x5a5070 : sel ? 0xffffff : 0xb8c0d8);
+      const accent = on && (r.item.accent?.() ?? false);
+      r.bg.setFillStyle(sel ? FILL_SEL : accent ? 0x12352d : FILL).setStrokeStyle(1, sel ? EDGE_SEL : accent ? 0x39b879 : EDGE).setAlpha(on ? 1 : 0.55);
+      r.text.setText(Menu.str(r.item.label)).setTint(!on ? 0x6a6080 : accent ? 0x72f0a0 : sel ? 0xffd25a : 0xffffff);
+      r.sub?.setText(Menu.str(r.item.sub ?? '')).setTint(!on ? 0x5a5070 : accent ? 0x72f0a0 : sel ? 0xffffff : 0xb8c0d8);
     });
   }
 

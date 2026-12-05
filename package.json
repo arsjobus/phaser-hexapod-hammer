@@ -15,7 +15,8 @@
     "build": "npm run clean && npm run typecheck && vite build",
     "preview": "vite preview",
     "package": "npm run build && node scripts/package.mjs",
-    "cover": "python3 tools/gen_cover.py"
+    "cover": "python3 tools/gen_cover.py",
+    "tracks": "python3 tools/synth_track.py hexapod_hammer && python3 tools/synth_track.py iron_dirge && python3 tools/synth_track.py neon_siege"
   },
   "dependencies": {
     "phaser": "^3.90.0"

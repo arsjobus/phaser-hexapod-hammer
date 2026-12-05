@@ -3,6 +3,7 @@ import { H, W } from '../config';
 import type { ConvoyDef } from '../data/convoy';
 import { Backdrop } from '../systems/backdrop';
 import { currentOffset } from '../systems/calibration';
+import { CodeReader, type Arrow } from '../systems/cheats';
 import { PadInput } from '../systems/gamepad';
 import { bindGlobalKeys, handleGlobalPad } from '../systems/menuInput';
 import { unlockedLevels } from '../systems/progress';
@@ -19,6 +20,7 @@ export class StartScene extends Phaser.Scene {
   private backdrop!: Backdrop;
   private menu!: Menu;
   private pad!: PadInput;
+  private readonly codes = new CodeReader();
 
   constructor() {
     super('Start');
@@ -49,9 +51,24 @@ export class StartScene extends Phaser.Scene {
     const crowded = items.length > 6;
     this.menu = new Menu(this, items, { x: 244, y: crowded ? 48 : 54, w: 126, h: crowded ? 15 : 17, gap: crowded ? 3 : 4 });
     bindGlobalKeys(this, () => this.menu.refresh());
+    this.bindCodes();
 
     const o = Math.round(currentOffset() * 1000);
     if (o !== 0) this.label(W / 2, H - 9, `AUDIO ${o > 0 ? '+' : '-'}${Math.abs(o)} MS`, 1, 0xffffff, 0.8, 41);
+  }
+
+  /** Secret codes: arrow-key combinations, nothing on screen. The menu keeps moving its focus as usual while they are typed. */
+  private bindCodes(): void {
+    const kb = this.input.keyboard;
+    if (!kb) return;
+    const ARROWS: Record<string, Arrow> = { ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT' };
+    let last = -1;
+    kb.on('keydown', (e: KeyboardEvent) => {
+      const a = ARROWS[e.code];
+      if (!a || e.repeat || e.timeStamp === last) return; // one entry per physical press (see systems/keys.ts)
+      last = e.timeStamp;
+      this.codes.feed(a, e.timeStamp);
+    });
   }
 
   private label(x: number, y: number, s: string, scale = 1, tint = 0xffffff, alpha = 1, depth = 31): void {

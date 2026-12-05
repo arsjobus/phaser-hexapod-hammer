@@ -79,7 +79,7 @@ Legend: `[x]` done, `[ ]` to do. Each phase should end with a playable build (`n
 - [x] Per-level backdrop palettes (tints on sky / far / mid / ground, pixel art untouched)
 - [x] HUD shows `LV n  CYCLE x/y`; gates show a banner and a `MINI-BOSS` / `BOSS` badge
 - [x] Gates are elite wave scripts (new `heavyPair` wave); the bosses arrived in Phase 7
-- [ ] 3 distinct tracks and tempo/arrangement variants: all levels use the one track today. `config.ts` still derives its timing from the single beat map, so the second track needs those constants made per-track first
+- [x] 3 distinct tracks and tempo/arrangement variants (done in Phase 9.5): timing constants are per-track live bindings, see below
 - [ ] Terrain (L3-5 were meant to add terrain): nothing to schedule until hazards exist
 - [ ] Play-test the level lengths, the gate waves and the 1.0 -> 1.2 damage ramp (all numbers live in `LEVELS`)
 
@@ -124,7 +124,7 @@ missions: tiny people (and military ambulances, trucks and jeeps) trail behind i
 - [x] Unlockables (`data/gear.ts`, Armory scene): 3 turrets, 5 leg skins and 4 barrage patterns, each free, opened by clearing a level, or opened by an achievement. Nothing is stored for an unlock, it is read from the save. Barrage patterns only change the aim of the same shots on the same beats, so the music sync is untouched
 - [x] Achievements (`data/achievements.ts`): 16 pure tests over the save, toast pop-ups in play and in the pick scene (`ui/Toast.ts`), gallery scene from the start menu
 - [x] Upgrade picks (`data/perks.ts`, Upgrade scene): the FIRST clear of a level earns one pick of three perks (7 perks, 2-3 stacks each); the offer is saved, so quitting cannot reroll it; the start menu shows UPGRADE READY! until it is spent
-- [ ] Alternate tracks: needs more music and per-track beat maps first (Phase 6 item), so the gear list has no track slot yet
+- [x] Alternate tracks: three tracks exist (Phase 9.5) and levels pick one; a gear / jukebox slot to choose a track is still open (see 9.5)
 - [ ] Retry from the lesson reached (needs a run-cycle offset in `BeatClock`; the save system is ready for it)
 - [ ] Play-test: perk strength (all numbers in `perkEffects()`), the fan / sweep patterns against bosses, unlock pacing (levels 1-6 for the guns), the load screen hold time
 
@@ -142,4 +142,13 @@ missions: tiny people (and military ambulances, trucks and jeeps) trail behind i
 - [x] Touch support and the pause menu (done in 7.6)
 - [x] Release: `npm run package` checks and zips to `release/`, cover and banner art (`npm run cover`), itch.io page text and upload steps (`release/itch-page.md`), version 1.0.0 shown on the start menu
 - [ ] Play-test: heat numbers (`HEAT_*`), leg slow (`LEG_*`), SFX balance against the music on a few devices, settings on touch and pad
-- [ ] After 1.0: alternate tracks (needs music + per-track beat maps), retry from the lesson reached, hazards on bar lines, bridges and pits, airstrike set pieces
+- [ ] After 1.0: retry from the lesson reached, hazards on bar lines, bridges and pits, airstrike set pieces
+
+## Phase 9.5 - Tracks, breakdown, boss clean-up and secret codes  (DONE, pending play-test)
+- [x] **Alternate tracks made possible.** The timing constants in `config.ts` (`BPM`, `BEAT`, `BAR`, `STEP`, `CYC`, `TRACK`, `START_AT`, `BARRAGE_END`, `LATCH_START`, ...) are live bindings recomputed by `selectTrack(id)`; `data/beatmap.ts` holds a registry (`BEATMAPS`, `beatMapById`, `musicKey`) and validates that every track keeps the same cycle shape (the waves, lessons and boss scripts are in bars, so they work unchanged at any tempo); `MainScene` selects the level's track before it builds a clock; `LoadScene` preloads every track's audio under its own key; `cycle.ts` no longer freezes the plant beat at import
+- [x] **Two new tracks, and the tool to make more.** `tools/synth_track.py` synthesises a track from a preset (tempo, key, wobble speed, bass progression, distortion, gun tone, ...) and writes the ogg + mp3 and the beat map. `hexapod_hammer` 144 BPM (levels 1-3, 10), `iron_dirge` 132 BPM (4-6, slower and grindier), `neon_siege` 152 BPM (7-9, faster and brighter). `npm run tracks` regenerates all three
+- [x] **Walker breakdown on game over** (`Hexapod.updateCollapse`, `MainScene.updateCollapse`): when the hull is gone the far legs fold, then the near legs, the hull sags and noses down, the gun slumps, everything chars, blasts walk over the hull and the wreck smoulders; the SYSTEM FAILURE card follows the final thud (`COLLAPSE_*` in `config.ts`). The feet never move, only the hull shudders
+- [x] **Mini-boss clean-up bug.** A gate that spawned while the previous boss was still dying or retreating overwrote `MainScene.boss`, so the old sprite was never updated or destroyed and stayed on screen. A dying boss now blows up on the spot, a live one walks off and is removed (`leavers`), and a per-frame sweep (`allBosses`) destroys any boss that is neither current nor leaving
+- [x] **Secret codes** (`systems/cheats.ts`): arrow-key combinations on the start menu, nothing on screen, a sound when one is accepted. The first code gives god mode and unlocks and upgrades everything; the reverse code undoes it. Session-only flags are read where they matter (gear, level unlocks, perk stacks, `hitHexapod`), so reloads reset cheats and no real progress, record or achievement is touched
+- [ ] Play-test: how the three tracks feel on the 10 levels (tempo ramp 144 -> 132 -> 152 -> 144), the collapse length, level lengths in seconds now that the cycle is 18.9 - 21.8 s
+- [ ] A jukebox / gear slot to pick the track (unlock a track per level cleared), per-track level-select blurbs, more presets (a half-time or a 3/4 variant needs `cycleBeats` kept at 48, so 12 bars of 4 beats)

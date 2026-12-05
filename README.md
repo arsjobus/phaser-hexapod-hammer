@@ -47,6 +47,7 @@ zip a build with absolute URLs, source maps or missing audio/art. Page text, tag
     src/systems/cycle.ts      cycle state machine: track time -> mode (move / barrage / latch), warning ramp, accents
     src/systems/musicClock.ts AudioContext-based track clock (+ the player's calibrated offset)
     src/systems/calibration.ts stored audio offset + tap-error maths
+    src/systems/cheats.ts     secret codes typed on the start menu (session-only flags)
     src/systems/beatFx.ts     beat-reactive ground glow / skyline wash
     src/systems/particles.ts  dust, sparks, shell casings
     src/systems/feed.ts       FeedDirector: keeps targets on the field (advance fillers, latch top-up, barrage feed)
@@ -65,8 +66,8 @@ it uses `getOutputTimestamp()` + `performance.now()` (smooth, already corrected 
 loop length from the decoded audio, and never runs backwards. `BeatClock` wraps it and reports beat, bar, loop,
 cycle state and the id of the barrage in progress each frame.
 
-**Beat map.** `src/data/beatmaps/hexapod_hammer.json` is the single source of truth for the track (all times in
-beats): 144 BPM, a 48-beat / 12-bar cycle that repeats four times in the 80 s loop, its sections
+**Beat map.** `src/data/beatmaps/<track>.json` is the single source of truth for a track (all times in
+beats). There are three tracks (see Music); the one below is `hexapod_hammer`: 144 BPM, a 48-beat / 12-bar cycle that repeats four times in the 80 s loop, its sections
 (`barrage` 0-8, `advance` 8-40, `latch` 40-48), the accent beats of each section and the barrage's fire pattern
 (36 shots: 28 sixteenths, then 8 thirty-seconds on the last beat). `config.ts` derives BPM, cycle length and the
 HUD's section times from it, and the map is validated at start-up (sections must tile the cycle and start and end on
@@ -194,7 +195,24 @@ bosses (`boss_*` / `mini_*`: N closed frames then N open frames) and the convoy 
 (`STRIDE`, `STANCE`, `WALK_FRAMES`) must match `WALK_CYCLE_PX` / `WALK_FRAMES` in `src/config.ts`.
 
 ## Music
-`public/assets/audio/hexapod_hammer.ogg` (loops gapless) + `.mp3` fallback. Rebuild with `../hexapod_hammer.py`.
+Three tracks, each `public/assets/audio/<id>.ogg` (loops gapless) + `.mp3` fallback, with its beat map in `src/data/beatmaps/<id>.json`:
+
+| track | BPM | cycle | used by |
+|---|---|---|---|
+| `hexapod_hammer` | 144 | 20.0 s | levels 1-3 and 10 |
+| `iron_dirge` | 132 | 21.8 s | levels 4-6 |
+| `neon_siege` | 152 | 18.9 s | levels 7-9 |
+
+Every track has the same SHAPE (48-beat / 12-bar cycle, four cycles per pass, the same sections), because waves, lessons and boss scripts are written in bars; tempo, key, arrangement and sound differ. A level names its track (`track:` in `data/levels.ts`);
+`MainScene` calls `selectTrack(id)` (`config.ts`) before it builds any clock, and the timing constants (`BPM`, `BEAT`, `CYC`, `START_AT`, ...) are live bindings that follow it, so never copy one into a module-level constant.
+
+**Making a track.** `tools/synth_track.py` synthesises a track from scratch (no samples) and writes the audio and the beat map:
+
+    pip install -r tools/requirements.txt        # plus ffmpeg with libvorbis and libmp3lame on the PATH
+    python3 tools/synth_track.py neon_siege      # or: npm run tracks  (regenerates all three)
+
+To add one: add a row to `PRESETS` (tempo, key, wobble speed, bass progression, distortion, gun tone, ...), run the script, import the JSON in `data/beatmap.ts`, list it in `BEATMAPS`, add its two files to `scripts/package.mjs`, and set `track:` on the levels that should use it.
+Tracks may differ in tempo, length and sections; `validateTracks` insists on the same beats per bar and cycle length.
 
 ## Roadmap
 See `roadmap.md`.

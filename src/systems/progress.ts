@@ -1,9 +1,10 @@
 import { LEVELS } from '../data/levels';
+import { allUnlocked } from './cheats';
 import { betterRank, flushSave, getSave, markDirty, type Rank, type StatKey } from './save';
 
 /** How many levels the player may start (always at least the first). */
 export function unlockedLevels(): number {
-  return Math.min(LEVELS.length, Math.max(1, getSave().unlocked));
+  return allUnlocked() ? LEVELS.length : Math.min(LEVELS.length, Math.max(1, getSave().unlocked));
 }
 
 /** Make sure at least `count` levels are unlocked. Returns the new total. */

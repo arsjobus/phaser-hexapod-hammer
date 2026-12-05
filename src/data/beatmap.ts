@@ -2,9 +2,15 @@
  * Beat map (Phase 5): the one place that says what the track does and when.
  * The JSON in `beatmaps/` is parsed and validated once at start-up, so a typo in the map fails loudly
  * instead of silently drifting the gameplay off the music. Everything is in beats, never seconds.
+ *
+ * Alternate tracks: every file in `beatmaps/` is one track. Tracks may differ in tempo, length, key and arrangement, but they must
+ * share the cycle shape (same beats per bar and the same cycle length), because the waves, lessons and boss scripts are written
+ * in bars. `BEATMAP` is the map of the track that is playing: a level calls `selectTrack` (config.ts) before it builds its clocks.
  */
 import type { Mode } from '../types';
-import raw from './beatmaps/hexapod_hammer.json';
+import rawDirge from './beatmaps/iron_dirge.json';
+import rawHammer from './beatmaps/hexapod_hammer.json';
+import rawSiege from './beatmaps/neon_siege.json';
 
 export interface Section {
   name: string;
@@ -20,6 +26,8 @@ export interface Section {
 
 export interface BeatMap {
   id: string;
+  /** Display name (capitals and the pixel font's punctuation). */
+  title: string;
   bpm: number;
   beatsPerBar: number;
   /** Length of one pass of the track. */
@@ -116,13 +124,43 @@ export function parseBeatMap(data: unknown): BeatMap {
     if (sections.filter((s) => s.mode === m).length !== 1) fail(`the cycle needs exactly one "${m}" section`);
   }
 
-  return { id: String(d.id), bpm, beatsPerBar, lengthBeats, startBeat, cycleBeats, telegraphBeats, sections, patterns };
+  return { id: String(d.id), title: d.title === undefined ? String(d.id).toUpperCase() : String(d.title), bpm, beatsPerBar, lengthBeats, startBeat, cycleBeats, telegraphBeats, sections, patterns };
 }
 
-export const BEATMAP: BeatMap = parseBeatMap(raw);
+/** Every track, the first being the default. To add one: drop its JSON in `beatmaps/`, import it here, list it below. */
+export const BEATMAPS: readonly BeatMap[] = [rawHammer, rawDirge, rawSiege].map((r) => parseBeatMap(r));
 
-export const BARRAGE_SECTION: Section = BEATMAP.sections.find((s) => s.mode === 'barrage') as Section;
-export const LATCH_SECTION: Section = BEATMAP.sections.find((s) => s.mode === 'latch') as Section;
+function validateTracks(maps: readonly BeatMap[]): void {
+  const ids = new Set<string>();
+  for (const m of maps) {
+    if (ids.has(m.id)) fail(`two tracks share the id \"${m.id}\"`);
+    ids.add(m.id);
+    if (m.beatsPerBar !== maps[0].beatsPerBar || m.cycleBeats !== maps[0].cycleBeats) {
+      fail(`track \"${m.id}\" must keep the cycle shape of \"${maps[0].id}\" (${maps[0].beatsPerBar} beats per bar, ${maps[0].cycleBeats} beats per cycle): waves, lessons and bosses are scripted in bars`);
+    }
+  }
+}
+validateTracks(BEATMAPS);
+
+/** The Phaser audio key of a track's music. */
+export const musicKey = (id: string): string => `music_${id}`;
+
+export const beatMapById = (id: string): BeatMap | undefined => BEATMAPS.find((m) => m.id === id);
+
+// The track that is playing. These are live bindings: they change when `setActiveBeatMap` runs (see `selectTrack` in config.ts).
+export let BEATMAP: BeatMap = BEATMAPS[0];
+export let BARRAGE_SECTION: Section = BEATMAP.sections.find((s) => s.mode === 'barrage') as Section;
+export let LATCH_SECTION: Section = BEATMAP.sections.find((s) => s.mode === 'latch') as Section;
+
+/** Make a track the active one. Call `selectTrack` (config.ts) instead: it also refreshes the timing constants. */
+export function setActiveBeatMap(id: string): BeatMap {
+  const m = beatMapById(id);
+  if (!m) fail(`unknown track \"${id}\"`);
+  BEATMAP = m;
+  BARRAGE_SECTION = m.sections.find((s) => s.mode === 'barrage') as Section;
+  LATCH_SECTION = m.sections.find((s) => s.mode === 'latch') as Section;
+  return m;
+}
 
 /** The section that a position (in beats, inside the cycle) falls in. */
 export function sectionAt(beatInCycle: number): Section {

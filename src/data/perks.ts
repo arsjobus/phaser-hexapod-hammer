@@ -5,6 +5,7 @@
  * `perkEffects()` is the one place that turns the stacks owned into those numbers.
  */
 import { BARRAGE_REPAIR, FONT_CHARS, INVULN_TIME, RESCUE_REPAIR, SHIELD_MAX } from '../config';
+import { allUnlocked } from '../systems/cheats';
 import { getSave, markDirty } from '../systems/save';
 
 export interface PerkDef {
@@ -32,6 +33,7 @@ export const perkById = (id: string): PerkDef | undefined => PERKS.find((p) => p
 /** Stacks of a perk the player owns (never above its max, whatever the save says). */
 export function stacks(id: string): number {
   const def = perkById(id);
+  if (def && allUnlocked()) return def.max; // secret code: every perk at full stacks
   return def ? Math.min(def.max, getSave().perks[id] ?? 0) : 0;
 }
 

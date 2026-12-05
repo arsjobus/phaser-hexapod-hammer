@@ -18,8 +18,6 @@ export class PauseScene extends Phaser.Scene {
   private menu?: Menu;
   private pad!: PadInput;
   private data0!: PauseData;
-  private texts: Phaser.GameObjects.BitmapText[] = [];
-  private shade?: Phaser.GameObjects.Rectangle;
 
   constructor() {
     super('Pause');
@@ -31,8 +29,8 @@ export class PauseScene extends Phaser.Scene {
 
   create(): void {
     const d = this.data0;
-    this.shade = this.add.rectangle(0, 0, W, H, 0x0b0614, 0.62).setOrigin(0).setDepth(30);
-    this.texts = [this.label(W / 2, 59, 'PAUSED', 3, 0xffd25a)];
+    this.add.rectangle(0, 0, W, H, 0x0b0614, 0.62).setOrigin(0).setDepth(30);
+    this.label(W / 2, 59, 'PAUSED', 3, 0xffd25a);
     this.pad = new PadInput(this);
     this.menu = new Menu(
       this,

@@ -28,8 +28,11 @@ export interface PhaseInfo {
   slow: number;
 }
 
-/** Beat of the cycle at which the legs start to plant, so that the plant animation ENDS on the drop (the barrage's downbeat). */
-export const PLANT_BEAT = LATCH_SECTION.toBeat - LATCH_TIME / BEAT;
+/**
+ * Beat of the cycle at which the legs start to plant, so that the plant animation ENDS on the drop (the barrage's downbeat).
+ * It depends on the track's tempo, so it is read at use, not at import.
+ */
+export const plantBeat = (): number => LATCH_SECTION.toBeat - LATCH_TIME / BEAT;
 
 /**
  * Cycle state machine: maps a position in the track (seconds) to the gameplay state, using the beat map.
@@ -52,10 +55,11 @@ export function phaseAt(t: number, loop: number): PhaseInfo {
   const beatsToLatch = mode === 'move' ? Math.max(0, LATCH_SECTION.fromBeat - beatInCycle) : 0;
   const warn = mode === 'move' && beatsToLatch <= TELEGRAPH_BEATS;
   const beatInBar = Math.floor(beatInCycle) % BEATS_PER_BAR;
-  const planted = mode === 'barrage' || beatInCycle >= PLANT_BEAT;
+  const plant = plantBeat();
+  const planted = mode === 'barrage' || beatInCycle >= plant;
   let slow = 1;
   if (planted) slow = 0;
-  else if (mode === 'latch') slow = TELEGRAPH_SCROLL_MIN * (1 - (beatInCycle - LATCH_SECTION.fromBeat) / (PLANT_BEAT - LATCH_SECTION.fromBeat));
+  else if (mode === 'latch') slow = TELEGRAPH_SCROLL_MIN * (1 - (beatInCycle - LATCH_SECTION.fromBeat) / (plant - LATCH_SECTION.fromBeat));
   else if (warn) slow = 1 - (1 - TELEGRAPH_SCROLL_MIN) * (1 - Math.min(1, beatsToLatch / TELEGRAPH_BEATS));
   return {
     mode,

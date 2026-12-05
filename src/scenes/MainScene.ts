@@ -10,6 +10,7 @@ import Phaser from 'phaser';
 import {
   BEAT,
   BOSS_DEATH_TIME,
+  COLLAPSE_HOLD,
   CYCLE_BEATS,
   FIRE_LEAD,
   FOOT_SPAN,
@@ -21,12 +22,13 @@ import {
   PACE_MIN,
   PUSH_BONUS,
   SLOPE_DRAG,
+  selectTrack,
   START_AT,
   VICTORY_DELAY,
   W,
 } from '../config';
 import { checkAchievements } from '../data/achievements';
-import { patternOf } from '../data/beatmap';
+import { musicKey, patternOf } from '../data/beatmap';
 import { validateCurriculum, type Lesson } from '../data/curriculum';
 import { bossDef, validateBosses } from '../data/bosses';
 import { convoyLabel, validateCheers } from '../data/convoy';
@@ -47,6 +49,7 @@ import { Survivor } from '../entities/Survivor';
 import { HULL_CY, Hexapod, type Contact } from '../entities/Hexapod';
 import { BeatClock } from '../systems/beatClock';
 import { BeatFx } from '../systems/beatFx';
+import { godMode } from '../systems/cheats';
 import { isPixelPerfect } from '../systems/display';
 import { FEED_STOCK, FeedDirector, type FodderType } from '../systems/feed';
 import { PadInput } from '../systems/gamepad';
@@ -140,12 +143,20 @@ export class MainScene extends Phaser.Scene {
   private barrageId = -1;
   private started = false;
   private dead = false;
+  /** Game-over breakdown: 'falling' while the walker folds, 'wreck' while it smoulders until the card (see `updateCollapse`). */
+  private collapsePhase: 'none' | 'falling' | 'wreck' = 'none';
+  private collapseBoomT = 0;
+  private collapseSteps = 0;
+  /** Bosses that were replaced while still alive (they walk off, then go) and every boss ever created (the safety sweep). */
+  private leavers: Boss[] = [];
+  private readonly allBosses = new Set<Boss>();
   private lastMode: Mode = 'move';
   private lastPlanted = false;
   private moved = false;
   private best = 0;
   private keys!: Keys;
   private music?: Phaser.Sound.BaseSound;
+  private musicKey = '';
 
   private dim!: Phaser.GameObjects.Rectangle;
   /** Texts of the current overlay card (audio unlock, defeat, victory). */
@@ -177,6 +188,8 @@ export class MainScene extends Phaser.Scene {
     validatePerks();
     this.levelIdx = Math.min(this.levelIdx, this.unlocked - 1);
     this.level = buildLevel(this.levelIdx);
+    selectTrack(this.level.def.track); // tempo, cycle seconds and START_AT follow the level's track (before any clock or HUD is built)
+    this.musicKey = musicKey(this.level.def.track);
     this.won = false;
     const pal = this.level.def.palette;
     this.add.image(0, 0, 'sky').setOrigin(0).setScrollFactor(0).setDepth(0).setTint(pal.sky);
@@ -241,6 +254,11 @@ export class MainScene extends Phaser.Scene {
     this.barrageId = -1;
     this.started = false;
     this.dead = false;
+    this.collapsePhase = 'none';
+    this.collapseBoomT = 0;
+    this.collapseSteps = 0;
+    this.leavers = [];
+    this.allBosses.clear();
     this.lastMode = 'move';
     this.lastPlanted = false;
     this.moved = false;
@@ -326,7 +344,7 @@ export class MainScene extends Phaser.Scene {
     this.dim.setVisible(false);
     this.ov.forEach((o) => o.destroy());
     this.ov = [];
-    this.music = this.sound.add('music', { loop: true, volume: musicVolume() });
+    this.music = this.sound.add(this.musicKey, { loop: true, volume: musicVolume() });
     this.beats.bind(this.music);
     // The seek MUST be passed to play(): Phaser's play() calls resetConfig(), which zeroes a seek that was given to
     // sound.add(). That silently started the track at 0:00 while the clock assumed START_AT, so the audio ran exactly
@@ -436,6 +454,7 @@ export class MainScene extends Phaser.Scene {
     if (this.dead || this.victory) return; // once the last boss is down the hexapod is untouchable
     const hx = this.hexapod;
     this.shieldFx.impact(c, hx.shield > 0);
+    if (godMode()) return; // secret code: the dome still ripples, nothing gets through
     const r = hx.takeHit(Math.max(1, Math.round(n * this.lesson.dmgScale * this.perks.dmgTakenMul)));
     if (!r) return;
     this.shake = Math.max(this.shake, r.hull > 0 ? 2 : 1);
@@ -490,9 +509,19 @@ export class MainScene extends Phaser.Scene {
   // ---------- bosses (Phase 7)
 
   private spawnBoss(gate: Gate, runBeat: number): void {
-    if (this.boss && !this.boss.dying) this.boss.retreat(); // an older mini-boss that is still around leaves
+    // The new boss takes over `this.boss`, so whatever was in it must not be forgotten on the field (that left a wrecked or
+    // retreating mini-boss frozen on screen): a dying one blows up on the spot, a live one walks off the screen and is removed.
+    const old = this.boss;
+    if (old) {
+      if (old.dying) this.finishBossDeath(old);
+      else {
+        old.retreat();
+        this.leavers.push(old);
+      }
+    }
     const mini = gate.kind === 'miniboss';
     this.boss = Boss.create(this, bossDef(gate.boss), { title: gate.title, mini, hpMul: this.level.def.hpMul, tint: gate.tint }, runBeat);
+    this.allBosses.add(this.boss);
     this.bossCycle = gate.cycle;
     this.coach.say('WARNING: ' + gate.title, 3, 0xff3846);
     sfx.play('alarm');
@@ -548,6 +577,17 @@ export class MainScene extends Phaser.Scene {
       this.shake = Math.max(this.shake, 1.5 + 2.5 * prog);
     }
     if (this.bossDyingT <= 0) {
+      this.finishBossDeath(b);
+      this.boss = undefined;
+      this.hud.setBoss(null);
+    }
+  }
+
+  /** The last blast of a boss: flash, shock ring, debris, smoke - then the sprite is removed for good. */
+  private finishBossDeath(b: Boss): void {
+    const w = b.rig.box.w;
+    const h = b.rig.box.h;
+    {
       const big = !b.mini;
       this.flashScreen(big ? 320 : 180, 255, 236, 190);
       sfx.play('bigBoom', { gain: big ? 1.2 : 0.9, pitch: big ? 0.85 : 1.1 });
@@ -560,8 +600,6 @@ export class MainScene extends Phaser.Scene {
       for (let i = 0; i < 8; i++) this.particles.smoke(b.x + (Math.random() - 0.5) * w, b.cy + (Math.random() - 0.5) * h, 0, 0x15101c, 1.6);
       this.shake = Math.max(this.shake, big ? 7 : 4);
       b.destroy();
-      this.boss = undefined;
-      this.hud.setBoss(null);
     }
   }
 
@@ -801,17 +839,87 @@ export class MainScene extends Phaser.Scene {
     this.menu = new Menu(this, items.map((i) => ({ label: i.label, onSelect: i.run })), { x: 160, y: menuY, w: 144, h: tight ? 16 : 18, gap: tight ? 4 : 6, depth: 40 });
   }
 
+  /**
+   * The hull is gone. The world stops and the walker breaks down on the spot (legs fold, hull sags, gun slumps, fires and smoke,
+   * see `updateCollapse`); the SYSTEM FAILURE card follows once it has settled (`showFailure`).
+   */
   private die(): void {
     this.dead = true;
     sfx.play('lose');
     this.hud.setBoss(null);
     this.coach.hide();
-    this.music?.stop();
+    if (this.music) this.tweens.add({ targets: this.music, volume: 0, duration: 900, onComplete: () => this.music?.stop() });
     this.convoy?.cheer('scared');
     addStat('deaths');
     submitScore(this.score);
     flushSave();
     this.earn();
+    this.hexapod.startCollapse();
+    this.collapsePhase = 'falling';
+    this.collapseBoomT = 0;
+    this.collapseSteps = 0;
+    this.shake = Math.max(this.shake, 4);
+  }
+
+  /** One frame of the breakdown: the rig folds, blasts walk over the hull, then the wreck smoulders until the card appears. */
+  private updateCollapse(dt: number, snap: boolean): void {
+    const hx = this.hexapod;
+    const p = hx.updateCollapse(dt, snap);
+    this.shieldFx.update(dt, hx, snap);
+    if (this.collapsePhase === 'falling') {
+      this.collapseBoomT -= dt;
+      if (this.collapseBoomT <= 0 && p < 0.85) {
+        this.collapseBoomT = 0.13 + 0.2 * p;
+        const x = hx.x + (Math.random() - 0.5) * 40;
+        const y = hx.y - HULL_CY + (Math.random() - 0.5) * 22;
+        this.boom(x, y, Math.random() < 0.25 ? 2 : 1);
+        sfx.play('boom', { gain: 0.6, pitch: 1 - 0.3 * p });
+        this.particles.sparks(x, y, 4, 0xffd25a, 70);
+        this.particles.smoke(x, y, 0, 0x15101c, 1.2);
+        this.shake = Math.max(this.shake, 1.5);
+      }
+      // The legs give way in two waves (far side, then near side): a clank and a puff of dust from every foot.
+      const waves = p > 0.42 ? 2 : p > 0.1 ? 1 : 0;
+      if (waves > this.collapseSteps) {
+        this.collapseSteps = waves;
+        sfx.play('clank', { gain: 1.2, pitch: 0.8 });
+        for (let i = 0; i < 6; i++) {
+          const f = hx.footPoint(i);
+          this.particles.puff(f.x, f.y - 1, 2, 0xb89aa8, 40);
+        }
+        this.shake = Math.max(this.shake, 2.5);
+      }
+      if (p >= 1) {
+        // The final thud: the hull settles on the ground in a ring of dust and a spray of chunks.
+        this.collapsePhase = 'wreck';
+        sfx.play('bigBoom', { gain: 0.9, pitch: 1.1 });
+        for (let i = 0; i < 6; i++) {
+          const f = hx.footPoint(i);
+          this.particles.puff(f.x, f.y - 1, 4, 0xb89aa8, 55);
+        }
+        this.particles.debris(hx.x, hx.y - HULL_CY, 16, [0x4a5470, 0x7884a0, 0xff9628, 0x2a2430], 90, 110);
+        this.shake = Math.max(this.shake, 5);
+        this.time.delayedCall(COLLAPSE_HOLD * 1000, () => {
+          if (!this.leaving) this.showFailure();
+        });
+      }
+    } else {
+      // The wreck: a column of smoke and the odd spark.
+      if (Math.random() < dt * 12) this.particles.smoke(hx.x + (Math.random() - 0.5) * 30, hx.y - 22, 0, 0x15101c, 1.4);
+      if (Math.random() < dt * 3) this.particles.sparks(hx.x + (Math.random() - 0.5) * 24, hx.y - 26, 2, 0xffd25a, 30);
+    }
+    this.particles.update(dt);
+    this.shake = Math.max(0, this.shake - dt * 14);
+    const shakeNow = this.shake * shakeScale();
+    if (snap) {
+      const sh = Math.round(shakeNow);
+      this.cam.setScroll(sh ? (Math.random() < 0.5 ? -sh : sh) : 0, sh ? (Math.random() < 0.5 ? -sh : sh) : 0);
+    } else this.cam.setScroll((Math.random() * 2 - 1) * shakeNow, (Math.random() * 2 - 1) * shakeNow);
+  }
+
+  /** The game-over card, shown once the wreck has settled. */
+  private showFailure(): void {
+    if (this.menu) return;
     this.card(
       [
         [46, 'SYSTEM FAILURE', 3, 0xff3846],
@@ -913,6 +1021,7 @@ export class MainScene extends Phaser.Scene {
     if (this.leaving) return;
     const hx = this.hexapod;
     if (this.dead || this.won) {
+      if (this.dead && this.collapsePhase !== 'none') this.updateCollapse(dt, snap);
       // The results card: the convoy keeps celebrating (or ducking) behind it.
       this.convoy?.update({ dt, time, hexX: hx.x, scroll: 0, planted: true, snap, groundAt: this.groundAt });
       return;
@@ -1113,6 +1222,22 @@ export class MainScene extends Phaser.Scene {
       else if (boss.brain.gone) {
         boss.destroy();
         this.boss = undefined;
+      }
+    }
+
+    // Bosses that were replaced while alive keep walking off to the right, then they are removed.
+    for (const l of this.leavers) {
+      l.update({ dt, time, scroll: this.scroll.speed, runBeat: beat.runBeat, hexX: hx.x, exposed: false, snap, groundAt: this.groundAt });
+      l.effects(this.particles, dt, this.scroll.speed);
+      if (l.brain.gone) l.destroy();
+    }
+    this.leavers = this.leavers.filter((l) => !l.dead);
+    // Safety sweep: a boss that is neither the current one nor leaving must not stay on the field, whatever happened to it.
+    for (const b of this.allBosses) {
+      if (b.dead) this.allBosses.delete(b);
+      else if (b !== this.boss && !this.leavers.includes(b)) {
+        b.destroy();
+        this.allBosses.delete(b);
       }
     }
 

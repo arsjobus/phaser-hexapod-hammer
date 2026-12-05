@@ -8,8 +8,8 @@
  *   skins     a whole walker paint job: the leg and gun tint AND the chassis (its own recoloured hull sheet, see tools/gen_gear_assets.py)
  *   barrages  how the raid-fire rounds fly. Same shots on the same beats of the music, only the aim of each round changes,
  *             so the sync with the track is never touched. They are a ladder from least to most controlled: SCATTER (a wild
- *             spray) -> FAN (five lanes) -> STREAM (a tight line) -> FOCUS (a dead straight beam, the best one). SWEEP is
- *             a side-grade earned by an achievement.
+ *             spray) -> FAN (five lanes) -> STREAM (a tight line) -> SWEEP (a broad moving spread) -> FOCUS (a dead
+ *             straight beam, the best one and hardest to unlock).
  *
  * An item is free (`default`), or opens when a level is cleared, or when an achievement is earned. Nothing is stored for
  * an unlock: `isUnlocked()` reads the save, so an item can never be "unlocked but missing". Alternate tracks were on the
@@ -17,6 +17,7 @@
  */
 import { FONT_CHARS } from '../config';
 import { getSave, type Loadout } from '../systems/save';
+import { allUnlocked } from '../systems/cheats';
 import { achievementById } from './achievements';
 import { LEVELS } from './levels';
 
@@ -81,8 +82,8 @@ export const BARRAGES: readonly BarrageDef[] = [
   { id: 'scatter', name: 'SCATTER', blurb: 'A WILD SPRAY. HARD TO CONTROL.', unlock: FREE, offset: (_i, rnd) => (rnd() - 0.5) * 0.24 },
   { id: 'fan', name: 'FAN', blurb: 'FIVE LANES: WIDE COVER AND THIN FIRE', unlock: lv(2), offset: (i, rnd) => [-0.14, -0.07, 0, 0.07, 0.14][i % 5] + (rnd() - 0.5) * 0.015 },
   { id: 'stream', name: 'STREAM', blurb: 'A TIGHT STREAM OF ROUNDS', unlock: lv(4), offset: (_i, rnd) => (rnd() - 0.5) * 0.05 },
-  { id: 'focus', name: 'FOCUS', blurb: 'A DEAD STRAIGHT BEAM. THE BEST AIM.', unlock: lv(8), offset: (_i, rnd) => (rnd() - 0.5) * 0.012 },
-  { id: 'sweep', name: 'SWEEP', blurb: 'THE BARREL SWEEPS UP AND DOWN', unlock: ach('bunker'), offset: (i, rnd) => Math.sin(i * 0.3) * 0.16 + (rnd() - 0.5) * 0.015 },
+  { id: 'sweep', name: 'SWEEP', blurb: 'THE BARREL SWEEPS UP AND DOWN', unlock: lv(8), offset: (i, rnd) => Math.sin(i * 0.3) * 0.16 + (rnd() - 0.5) * 0.015 },
+  { id: 'focus', name: 'FOCUS', blurb: 'A DEAD STRAIGHT BEAM. THE BEST AIM.', unlock: ach('finale'), offset: (_i, rnd) => (rnd() - 0.5) * 0.012 },
 ];
 
 const BY_KIND = { turret: TURRETS, skin: SKINS, barrage: BARRAGES } as const;
@@ -90,7 +91,7 @@ export const gearOf = (kind: GearKind): readonly GearItem[] => BY_KIND[kind];
 
 export function isUnlocked(item: GearItem): boolean {
   const r = item.unlock;
-  if (r.kind === 'default') return true;
+  if (r.kind === 'default' || allUnlocked()) return true;
   const s = getSave();
   if (r.kind === 'level') {
     const def = LEVELS[r.n - 1];

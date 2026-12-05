@@ -5,6 +5,9 @@ import {
   AIM_RATE,
   ANCHOR_X,
   BRAKE_RECHARGE,
+  COLLAPSE_PITCH,
+  COLLAPSE_SINK,
+  COLLAPSE_TIME,
   DOME_RX,
   DOME_RY,
   GROUND_FOLLOW,
@@ -132,6 +135,8 @@ export class Hexapod {
   /** Seconds since the last hit, and how long the shield waits before it recharges (longer after a break). */
   private sinceHit = 99;
   private rechargeAfter = SHIELD_DELAY;
+  /** Seconds into the game-over collapse, or -1 while the walker is alive (see `startCollapse`). */
+  private downT = -1;
 
   constructor(scene: Phaser.Scene, skinOverride?: SkinDef) {
     const mk = (key: string, frame: number, depth: number): Phaser.GameObjects.Sprite =>
@@ -289,6 +294,78 @@ export class Hexapod {
         this.head.setTint(this.skinTint);
       }
     }
+  }
+
+  /** True once the collapse has begun (the normal `update` must not be called any more). */
+  get collapsing(): boolean {
+    return this.downT >= 0;
+  }
+
+  /** The hull is gone: the shield is dead, the legs are about to fold. Drive it with `updateCollapse` every frame after this. */
+  startCollapse(): void {
+    this.downT = 0;
+    this.shield = 0;
+    this.vx = 0;
+    this.flash = 0.12;
+  }
+
+  /**
+   * The breakdown (game over), 0..1 over COLLAPSE_TIME: the far legs give out first and the near legs a beat later, each
+   * stepping down through the latch frames (the deepest one is splayed flat); the hull sags onto the legs and noses down
+   * about the hip line; the gun slumps toward the ground; everything chars. The feet never move: only the hull shudders, so
+   * nothing ever lifts off the ground. Returns the progress.
+   */
+  updateCollapse(dt: number, snap: boolean): number {
+    if (this.downT < 0) this.downT = 0;
+    this.downT = Math.min(COLLAPSE_TIME, this.downT + dt);
+    const p = this.downT / COLLAPSE_TIME;
+    const ease = (v: number): number => {
+      const k = clamp(v, 0, 1);
+      return k * k * (3 - 2 * k);
+    };
+    const px = snap ? Math.round(this.x) : this.x;
+    const py = snap ? Math.round(this.y) : this.y;
+    const tilt = snap ? Math.round(this.tiltAngle / TILT_STEP) * TILT_STEP : this.tiltAngle;
+    const sinG = Math.sin(tilt);
+    const cosG = Math.cos(tilt);
+    const step = (v: number): number => LATCH_FRAME + Math.min(LATCH_STEPS - 1, Math.floor(clamp(v, 0, 1) * LATCH_STEPS));
+    this.legsFar.setPosition(px, py).setFrame(step(p / 0.42)).setRotation(tilt);
+    this.legsNear.setPosition(px, py).setFrame(step((p - 0.14) / 0.42)).setRotation(tilt);
+
+    // Hull: sags, noses down (the front legs fold first), and shudders while it still has power (hull only, never the legs).
+    const sag = ease((p - 0.06) / 0.6);
+    const dy = HULL_DROP[LATCH_STEPS - 1] + COLLAPSE_SINK * sag;
+    const lean = COLLAPSE_PITCH * ease((p - 0.1) / 0.55);
+    const shudder = p < 0.8 ? (Math.round(Math.sin(this.downT * 61) * (1 - p) * 1.4)) : 0;
+    const sinL = Math.sin(lean);
+    const cosL = Math.cos(lean);
+    const hox = -HULL_PIVOT * sinL + shudder;
+    const hoy = dy - HULL_PIVOT + HULL_PIVOT * cosL;
+    this.hull.setPosition(px + hox * cosG - hoy * sinG, py + hox * sinG + hoy * cosG).setRotation(lean + tilt).setFrame(1);
+
+    // Gun: the swivel head stays on its mount, the barrels droop toward the ground and stop at the end of the sag.
+    const mount = TURRET_Y - HULL_PIVOT;
+    const tox = mount * sinL + shudder;
+    const toy = dy - HULL_PIVOT - mount * cosL;
+    const tx = this.x + tox * cosG - toy * sinG;
+    const ty = this.y + tox * sinG + toy * cosG;
+    const droop = AIM_MAX + 0.5 * ease((p - 0.2) / 0.6);
+    this.aimAngle += (droop - this.aimAngle) * Math.min(1, dt * 3);
+    this.turret.setPosition(snap ? Math.round(tx) : tx, snap ? Math.round(ty) : ty).setRotation(this.aimAngle);
+    this.head.setPosition(snap ? Math.round(tx) : tx, snap ? Math.round(ty) : ty).setRotation(this.aimAngle);
+
+    // Char: the whole rig goes dark, with a white flash on the first frames.
+    this.flash = Math.max(0, this.flash - dt);
+    const mix = (a: number, b: number, k: number): number => {
+      const ch = (s: number): number => Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k);
+      return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+    };
+    const burnt = mix(this.skinTint, 0x2a2430, 0.75 * ease(p / 0.8));
+    for (const s of [this.legsFar, this.hull, this.legsNear, this.turret, this.head]) {
+      if (this.flash > 0) s.setTintFill(0xffffff);
+      else s.setTint(s === this.hull ? mix(0xffffff, 0x2a2430, 0.75 * ease(p / 0.8)) : burnt);
+    }
+    return p;
   }
 
   /** Every barrel's round start and angle for the gun as it points now (one entry per barrel, see `barrelShots`). */

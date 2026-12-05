@@ -16,7 +16,7 @@ import { sfxVolume } from './settings';
 
 export type SfxName =
   | 'shot' | 'heavy' | 'hit' | 'tink' | 'boom' | 'bigBoom' | 'shieldHit' | 'shieldBreak' | 'shieldBack' | 'hullHit'
-  | 'clank' | 'release' | 'tick' | 'alarm' | 'rescue' | 'crumble' | 'toast' | 'win' | 'lose' | 'click' | 'select';
+  | 'clank' | 'release' | 'tick' | 'alarm' | 'rescue' | 'crumble' | 'toast' | 'win' | 'lose' | 'click' | 'select' | 'cheat' | 'cheatOff';
 
 /** Minimum seconds between two plays of the same effect, and whether the effect may be dropped when the mixer is busy. */
 const RULES: Record<SfxName, { gap: number; cheap: boolean }> = {
@@ -26,6 +26,7 @@ const RULES: Record<SfxName, { gap: number; cheap: boolean }> = {
   release: { gap: 0.2, cheap: false }, tick: { gap: 0.1, cheap: false }, alarm: { gap: 0.6, cheap: false }, rescue: { gap: 0.3, cheap: false },
   crumble: { gap: 0.08, cheap: false }, toast: { gap: 0.3, cheap: false },
   win: { gap: 1, cheap: false }, lose: { gap: 1, cheap: false }, click: { gap: 0.03, cheap: false }, select: { gap: 0.05, cheap: false },
+  cheat: { gap: 0.5, cheap: false }, cheatOff: { gap: 0.5, cheap: false },
 };
 
 const MAX_VOICES = 18;
@@ -202,6 +203,15 @@ const RECIPES: Record<SfxName, (s: Sfx) => void> = {
   },
   click: (s) => s.tone('square', 1200, 1100, 0.02, 0.035),
   select: (s) => s.tone('square', 600, 950, 0.07, 0.07),
+  // Secret code accepted: a power-up run, a fat sub drop and a bright chord on top.
+  cheat: (s) => {
+    s.arp('square', [330, 392, 494, 659, 784, 988, 1319], 0.055, 0.09);
+    s.tone('sawtooth', 110, 55, 0.5, 0.18, 0.35);
+    s.tone('triangle', 1319, 1319, 0.45, 0.1, 0.4);
+    s.tone('triangle', 1976, 1976, 0.4, 0.06, 0.4);
+  },
+  // The reverse code: the same run, falling.
+  cheatOff: (s) => s.arp('square', [988, 784, 659, 494, 392, 330, 247], 0.055, 0.08),
 };
 
 export const sfx = new Sfx();
