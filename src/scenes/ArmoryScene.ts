@@ -17,13 +17,13 @@ interface Row {
   pitch: number;
 }
 const ROWS: readonly Row[] = [
-  { kind: 'skin', title: 'WALKER SKIN: HULL AND LEGS', y: 22, w: 58, pitch: 62 },
+  { kind: 'skin', title: 'PAINT: HULL, LEGS AND GUN', y: 22, w: 58, pitch: 62 },
   { kind: 'barrage', title: 'BARRAGE PATTERN', y: 54, w: 58, pitch: 62 },
   { kind: 'turret', title: 'TURRET', y: 86, w: 96, pitch: 105 },
 ];
 
 /**
- * The Armory (Phase 8): equip any unlocked turret, walker skin (hull and legs together) and barrage pattern. The walking hexapod behind the panel shows
+ * The Armory (Phase 8): equip any unlocked turret, walker paint (hull, legs and gun) and barrage pattern. The walking hexapod behind the panel shows
  * the choice at once. Locked items can be highlighted to read how to unlock them.
  */
 export class ArmoryScene extends Phaser.Scene {

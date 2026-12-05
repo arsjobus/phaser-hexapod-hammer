@@ -7,7 +7,7 @@ export interface CreditLine {
 }
 
 export const CREDITS_TITLE = 'HEXAPOD HAMMER';
-export const CREDITS_TAGLINE = '';
+export const CREDITS_TAGLINE = 'WALK POINT. HOLD THE LINE. KEEP THEM SAFE.';
 
 export const CREDITS: readonly CreditLine[] = [
   { role: 'GAME DESIGN', who: 'ALEXANDER SHEPHERD' },

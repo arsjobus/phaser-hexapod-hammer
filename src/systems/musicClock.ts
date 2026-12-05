@@ -119,7 +119,11 @@ export class MusicClock {
       this.fallT += dt; // no Web Audio (HTML5 audio fallback): accumulate frame time
       T = this.fallT;
     }
-    T = Math.max(T, this.last); // monotonic
+    // The first pass deliberately skips the track's opening barrage. Output latency and calibration
+    // can make the audible clock read slightly before START_AT on the first frame, which would map
+    // gameplay back into that opening barrage and fire raid rounds at level start. Keep the initial
+    // position at the configured run start; later loops still wrap normally.
+    T = Math.max(T, START_AT, this.last); // monotonic, and never before the first playable beat
     this.last = T;
     const loop = Math.floor(T / this.len);
     return { t: T - loop * this.len, loop };

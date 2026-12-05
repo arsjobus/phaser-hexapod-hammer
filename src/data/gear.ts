@@ -5,7 +5,7 @@
  *             REAPER (two) and the TRIPLE HAMMER (three) open in that order. Every trigger pull fires one round from EACH
  *             barrel; the damage of the pull is split between them, so more barrels is wider cover (a small fan of rounds),
  *             not more damage. One barrel puts everything into a single hard round.
- *   skins     a whole walker set: the leg tint AND the chassis (its own recoloured hull sheet, see tools/gen_gear_assets.py)
+ *   skins     a whole walker paint job: the leg and gun tint AND the chassis (its own recoloured hull sheet, see tools/gen_gear_assets.py)
  *   barrages  how the raid-fire rounds fly. Same shots on the same beats of the music, only the aim of each round changes,
  *             so the sync with the track is never touched. They are a ladder from least to most controlled: SCATTER (a wild
  *             spray) -> FAN (five lanes) -> STREAM (a tight line) -> FOCUS (a dead straight beam, the best one). SWEEP is
@@ -70,11 +70,11 @@ export const TURRETS: readonly TurretDef[] = [
 ];
 
 export const SKINS: readonly SkinDef[] = [
-  { id: 'steel', name: 'STEEL', blurb: 'FACTORY GREY HULL AND LEGS', unlock: FREE, tint: 0xffffff, hullKey: 'hex_hull' },
-  { id: 'desert', name: 'DESERT', blurb: 'SAND COLOURED HULL AND LEGS', unlock: lv(2), tint: 0xffd9a0, hullKey: 'hex_hull_desert' },
-  { id: 'arctic', name: 'ARCTIC', blurb: 'ICE BLUE HULL AND LEGS', unlock: ach('rank_s'), tint: 0xbfe4ff, hullKey: 'hex_hull_arctic' },
-  { id: 'ember', name: 'EMBER', blurb: 'GLOWING RED HULL AND LEGS', unlock: ach('boss_down'), tint: 0xff9a82, hullKey: 'hex_hull_ember' },
-  { id: 'void', name: 'VOID', blurb: 'DEEP PURPLE HULL AND LEGS', unlock: ach('finale'), tint: 0xc7a0ff, hullKey: 'hex_hull_void' },
+  { id: 'steel', name: 'STEEL', blurb: 'FACTORY GREY HULL LEGS AND GUN', unlock: FREE, tint: 0xffffff, hullKey: 'hex_hull' },
+  { id: 'desert', name: 'DESERT', blurb: 'SAND HULL LEGS AND GUN', unlock: lv(2), tint: 0xffd9a0, hullKey: 'hex_hull_desert' },
+  { id: 'arctic', name: 'ARCTIC', blurb: 'ICE BLUE HULL LEGS AND GUN', unlock: ach('rank_s'), tint: 0xbfe4ff, hullKey: 'hex_hull_arctic' },
+  { id: 'ember', name: 'EMBER', blurb: 'RED HULL LEGS AND GUN', unlock: ach('boss_down'), tint: 0xff9a82, hullKey: 'hex_hull_ember' },
+  { id: 'void', name: 'VOID', blurb: 'PURPLE HULL LEGS AND GUN', unlock: ach('finale'), tint: 0xc7a0ff, hullKey: 'hex_hull_void' },
 ];
 
 export const BARRAGES: readonly BarrageDef[] = [

@@ -21,15 +21,17 @@ const levelCleared = (s: SaveData, n: number): boolean => {
   return def !== undefined && (s.levels[def.id]?.clears ?? 0) > 0;
 };
 const anyLevel = (s: SaveData, f: (r: SaveData['levels'][string]) => boolean): boolean => Object.values(s.levels).some(f);
+// Tie this achievement to the Slag King encounter, so it stays correct if levels are reordered.
+const slagKingLevel = LEVELS.find((level) => level.gates.some((gate) => gate.kind === 'boss' && gate.boss === 'slagKing'));
 
 export const ACHIEVEMENTS: readonly AchievementDef[] = [
-  { id: 'first_blood', name: 'FIRST BLOOD', desc: 'DESTROY 1 ENEMY', test: (s) => s.stats.kills >= 1 },
+  { id: 'first_blood', name: 'FIRST BLOOD', desc: 'DESTROY 5 ENEMIES', test: (s) => s.stats.kills >= 5 },
   { id: 'centurion', name: 'CENTURION', desc: 'DESTROY 100 ENEMIES', test: (s) => s.stats.kills >= 100 },
   { id: 'hammerfall', name: 'HAMMERFALL', desc: 'DESTROY 1000 ENEMIES', test: (s) => s.stats.kills >= 1000 },
   { id: 'first_clear', name: 'FIRST CLEAR', desc: 'CLEAR LEVEL 1', test: (s) => levelCleared(s, 1) },
   { id: 'halfway', name: 'HALFWAY THERE', desc: 'CLEAR LEVEL 5', test: (s) => levelCleared(s, 5) },
   { id: 'finale', name: 'JOURNEYS END', desc: 'CLEAR LEVEL 10', test: (s) => levelCleared(s, 10) },
-  { id: 'rank_s', name: 'RANK S', desc: 'EARN S RANK', test: (s) => anyLevel(s, (r) => r.rank === 'S') },
+  { id: 'rank_s', name: 'RANK S', desc: 'EARN S VS SLAG KING', test: (s) => slagKingLevel !== undefined && s.levels[slagKingLevel.id]?.rank === 'S' },
   { id: 'unbroken', name: 'UNBROKEN', desc: 'CLEAR WITH SHIELD INTACT', test: (s) => anyLevel(s, (r) => r.unbroken) },
   { id: 'flawless', name: 'FLAWLESS', desc: 'CLEAR WITH FULL HULL', test: (s) => anyLevel(s, (r) => r.hull >= 100) },
   { id: 'mini_down', name: 'MINI-BOSS DOWN', desc: 'DESTROY 10 MINI-BOSSES', test: (s) => s.stats.minis >= 10 },

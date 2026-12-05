@@ -280,8 +280,13 @@ export class Hexapod {
       this.turret.setTintFill(0xffffff);
       this.head.setTintFill(0xffffff);
     } else {
-      this.turret.clearTint();
-      this.head.clearTint();
+      if (this.skinTint === 0xffffff) {
+        this.turret.clearTint();
+        this.head.clearTint();
+      } else {
+        this.turret.setTint(this.skinTint);
+        this.head.setTint(this.skinTint);
+      }
     }
   }
 
