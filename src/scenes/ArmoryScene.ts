@@ -64,7 +64,9 @@ export class ArmoryScene extends Phaser.Scene {
         });
       });
     }
-    const back = (): void => this.scene.start('Start');
+    const back = (): void => {
+      this.scene.start('Start');
+    };
     items.push({ label: 'RETURN TO MAIN MENU', onSelect: back, rect: { x: W / 2, y: H - 28, w: 120, h: 20 } });
     this.menu = new Menu(this, items, { x: W / 2, y: H - 26, w: 120, h: 20, depth: 40, onCancel: back, onChange: (i) => this.show(i) });
     bindGlobalKeys(this);
