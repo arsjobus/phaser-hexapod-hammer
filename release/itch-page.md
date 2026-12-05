@@ -17,7 +17,7 @@ A music-synced walker shooter: hold the line, keep the convoy safe, and let the 
 - Ten levels with mini-bosses and a boss each, taught in three steps: introduction, practice, mastery
 - A raid-fire barrage locked to the track (calibrate your audio offset in Settings)
 - Keep the convoy safe, rescue survivors from collapsed buildings, brake or push to set the pace
-- Halo-style recharging shield, wounded legs that slow you down, and a gun that overheats when you push too hard
+- Halo-style recharging shield and wounded legs that slow you down
 - Unlock three guns (one, two, then three barrels), five walker skins (hull and legs) and four barrage patterns, from scatter to a focused beam
 - Upgrade perks, 16 achievements, a full settings menu, mouse, keyboard, gamepad and touch controls
 
@@ -33,7 +33,7 @@ A music-synced walker shooter: hold the line, keep the convoy safe, and let the 
 Best played with headphones. If shots feel early or late (Bluetooth audio!), open **Settings -> Calibrate audio**.
 
 ## Release notes (v1.0.0)
-Final phase: sound effects, leg damage and gun overheat, a settings menu, reworked gear unlocks (barrels and barrage ladders, full-set walker skins), and release packaging.
+Final phase: sound effects, leg damage, a settings menu, reworked gear unlocks (barrels and barrage ladders, full-set walker skins), and release packaging.
 
 ## Credits
 All art, sound effects and music were made for this game. Built with Phaser 3 and TypeScript.

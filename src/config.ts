@@ -115,26 +115,6 @@ export const TOUCH_KEY = 'hexapod_touch'; // localStorage: '1' / '0' forces the 
 export const LOAD_HOLD = 1.0; // seconds the full bar and READY stay on screen
 export const LOAD_FADE = 0.3; // seconds of fade-out into the start menu
 
-// Phase 9: gun heat. The light cannon fires on every 8th note, one round per barrel, and every round adds heat; the gun cools all
-// the time. Standing forward (the PUSH side of the pace lever) cools it slowly, braking cools it fast, planted legs vent it at
-// double speed, and the barrage never adds heat (the raid fire must always sound on the beat). At HEAT_MAX the light cannon locks
-// until it has cooled to HEAT_RESUME. With the numbers below a single barrel never gets hot, two barrels only when the player
-// pushes for a long time, three barrels as soon as the player stays forward.
-export const HEAT_MAX = 100;
-export const HEAT_PER_BARREL = 1.2; // heat per round fired by the light cannon
-export const HEAT_COOL = 16; // heat shed per second with the lever at the anchor (x1.5 fully braked, x0.5 fully pushed)
-export const HEAT_RESUME = 40; // an overheated gun is usable again once it is this cool
-export const HEAT_PLANTED_VENT = 2; // cooling multiplier while the legs are planted (latch and barrage)
-
-// Phase 9: leg damage. Hits that get past the shield and reach the hull also wound the leg nearest to them. A leg takes up to
-// LEG_MAX wounds; every wound on any leg slows the whole walk a little (LEG_SLOW of the speed each, never below LEG_SLOW_MIN),
-// and the barrage patches one wound when it ends.
-export const LEG_COUNT = 6;
-export const LEG_MAX = 3;
-export const LEG_SLOW = 0.025;
-export const LEG_SLOW_MIN = 0.7;
-export const BIG_HIT = 10; // a hull hit of at least this many points wounds the leg twice
-
 // Phase 9: settings. Volume steps are 0-10; shake is 0 (off), 1 (half), 2 (full).
 export const SETTINGS_KEY = 'hexapod_settings'; // localStorage: the device settings as one JSON document (see systems/settings.ts)
 export const OFFSET_STEP = 0.005; // the audio offset buttons move it in 5 ms steps

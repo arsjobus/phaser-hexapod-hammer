@@ -30,7 +30,6 @@ import {
 } from '../config';
 import { barrelShots, equipped, TURRETS, type TurretDef } from '../data/gear';
 import { perkEffects } from '../data/perks';
-import { LegDamage, type LegWound } from '../systems/legs';
 
 export interface HexapodInput {
   /** True while latching or barraging: legs are clamped, no nudging. */
@@ -108,10 +107,7 @@ export class Hexapod {
   private readonly fx = perkEffects();
   private gun: TurretDef = TURRETS[0];
   private skinTint = 0xffffff;
-  /** Wounds on the six legs (Phase 9). They slow the walk; the scene shows them with smoke and sparks. */
-  readonly legs = new LegDamage();
   /** 0..1: how hot the gun is. The barrels and swivel head glow orange, then red, as it climbs (set by the scene). */
-  heatGlow = 0;
   /** Screen y of the feet: the ground under the hexapod (it follows the terrain). */
   y = GY;
   x = ANCHOR_X;
@@ -204,7 +200,7 @@ export class Hexapod {
 
     // Planted feet must not slide: the nudge is cut hard (not eased) the moment the legs plant.
     if (planted || this.latch > 0) this.vx = 0;
-    else this.vx += (inp.dir * NUDGE_SPEED * this.legs.speedMul - this.vx) * Math.min(1, dt * 8);
+    else this.vx += (inp.dir * NUDGE_SPEED - this.vx) * Math.min(1, dt * 8);
     const want = this.x + this.vx * dt;
     this.x = Phaser.Math.Clamp(want, ANCHOR_X - NUDGE_RANGE, ANCHOR_X + NUDGE_RANGE);
     if (this.x !== want) this.vx = 0;
@@ -280,13 +276,7 @@ export class Hexapod {
       else if (s === this.hull || this.skinTint === 0xffffff) s.clearTint();
       else s.setTint(this.skinTint); // the hull has its own recoloured sheet; the skin only tints the legs
     }
-    // Hot gun: the barrels and the swivel head go from steel to orange to red (the white damage flash covers them too).
-    if (this.heatGlow > 0.04 && this.flash <= 0) {
-      const h = Math.min(1, this.heatGlow);
-      const tint = Phaser.Display.Color.GetColor(255, Math.round(255 - 150 * h), Math.round(255 - 215 * h));
-      this.turret.setTint(tint);
-      this.head.setTint(tint);
-    } else if (this.flash > 0) {
+    if (this.flash > 0) {
       this.turret.setTintFill(0xffffff);
       this.head.setTintFill(0xffffff);
     } else {
@@ -298,12 +288,6 @@ export class Hexapod {
   /** Every barrel's round start and angle for the gun as it points now (one entry per barrel, see `barrelShots`). */
   barrelShots(): { x: number; y: number; angle: number }[] {
     return barrelShots(this.gun, this.turret.x, this.turret.y, this.aimAngle);
-  }
-
-  /** Wound the leg nearest to screen x (a hit that reached the hull). Returns which leg and how bad, or null. */
-  hurtLeg(x: number): LegWound | null {
-    const feet = [0, 1, 2, 3, 4, 5].map((i) => this.footX(i));
-    return this.legs.hit(feet, x, Math.random);
   }
 
   /** Tip of the gun's centre line in screen space. */

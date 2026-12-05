@@ -15,16 +15,16 @@ import Phaser from 'phaser';
 import { sfxVolume } from './settings';
 
 export type SfxName =
-  | 'shot' | 'heavy' | 'hit' | 'tink' | 'boom' | 'bigBoom' | 'shieldHit' | 'shieldBreak' | 'shieldBack' | 'hullHit' | 'legHit'
-  | 'clank' | 'release' | 'tick' | 'alarm' | 'rescue' | 'crumble' | 'overheat' | 'vent' | 'toast' | 'win' | 'lose' | 'click' | 'select';
+  | 'shot' | 'heavy' | 'hit' | 'tink' | 'boom' | 'bigBoom' | 'shieldHit' | 'shieldBreak' | 'shieldBack' | 'hullHit'
+  | 'clank' | 'release' | 'tick' | 'alarm' | 'rescue' | 'crumble' | 'toast' | 'win' | 'lose' | 'click' | 'select';
 
 /** Minimum seconds between two plays of the same effect, and whether the effect may be dropped when the mixer is busy. */
 const RULES: Record<SfxName, { gap: number; cheap: boolean }> = {
   shot: { gap: 0.05, cheap: true }, heavy: { gap: 0.04, cheap: true }, hit: { gap: 0.05, cheap: true }, tink: { gap: 0.05, cheap: true },
   boom: { gap: 0.06, cheap: false }, bigBoom: { gap: 0.2, cheap: false }, shieldHit: { gap: 0.06, cheap: false }, shieldBreak: { gap: 0.3, cheap: false },
-  shieldBack: { gap: 0.5, cheap: false }, hullHit: { gap: 0.1, cheap: false }, legHit: { gap: 0.1, cheap: false }, clank: { gap: 0.1, cheap: false },
+  shieldBack: { gap: 0.5, cheap: false }, hullHit: { gap: 0.1, cheap: false }, clank: { gap: 0.1, cheap: false },
   release: { gap: 0.2, cheap: false }, tick: { gap: 0.1, cheap: false }, alarm: { gap: 0.6, cheap: false }, rescue: { gap: 0.3, cheap: false },
-  crumble: { gap: 0.08, cheap: false }, overheat: { gap: 0.5, cheap: false }, vent: { gap: 0.5, cheap: false }, toast: { gap: 0.3, cheap: false },
+  crumble: { gap: 0.08, cheap: false }, toast: { gap: 0.3, cheap: false },
   win: { gap: 1, cheap: false }, lose: { gap: 1, cheap: false }, click: { gap: 0.03, cheap: false }, select: { gap: 0.05, cheap: false },
 };
 
@@ -176,10 +176,6 @@ const RECIPES: Record<SfxName, (s: Sfx) => void> = {
     s.burst('lowpass', 1000, 140, 0.16, 0.34);
     s.tone('square', 150, 50, 0.14, 0.18);
   },
-  legHit: (s) => {
-    s.burst('highpass', 2400, 900, 0.12, 0.14);
-    s.tone('square', 320, 100, 0.12, 0.12);
-  },
   clank: (s) => {
     s.tone('square', 210, 70, 0.12, 0.2);
     s.burst('highpass', 1400, 900, 0.09, 0.14);
@@ -198,11 +194,6 @@ const RECIPES: Record<SfxName, (s: Sfx) => void> = {
     s.burst('lowpass', 1000, 140, 0.5, 0.28);
     s.burst('bandpass', 600, 250, 0.35, 0.1, 0.7, 0.08);
   },
-  overheat: (s) => {
-    s.tone('sawtooth', 900, 320, 0.28, 0.14);
-    s.tone('sawtooth', 900, 320, 0.28, 0.14, 0.3);
-  },
-  vent: (s) => s.burst('bandpass', 3500, 1500, 0.6, 0.14, 0.7),
   toast: (s) => s.arp('square', [523, 659, 784, 1047], 0.08, 0.07),
   win: (s) => s.arp('triangle', [392, 523, 659, 784, 1047], 0.12, 0.14),
   lose: (s) => {

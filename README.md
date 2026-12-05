@@ -241,16 +241,11 @@ See `roadmap.md`.
   `tools/gen_gear_assets.py` from `hexapod_hull.png`, so run `tools/gen_assets.py` first; the skin table in that script must match `SKINS`).
 - An old save that names gear which is now locked quietly falls back to the starter item.
 
-## Phase 9: juice, legs, heat, settings, release
+## Phase 9: juice, legs, settings, release
 - **Sound effects** (`systems/sfx.ts`): synthesised with Web Audio, no files. Light and raid-fire shots are deliberately quiet so the music's
   barrage stays the cue. Volume is the SFX setting; M mutes everything.
-- **Hit feedback**: floating `+N` on kills, sparks on exposed boss plating (dull tinks on armour), red screen-edge pulse on hull hits, muzzle smoke,
-  a glowing hot gun. No hit-stop on purpose: freezing the game would pull it off the music clock.
-- **Leg damage** (`systems/legs.ts`): a hit that reaches the hull wounds the nearest leg (two wounds for a hit of 10+). Each wound slows the walk 2.5%
-  (never below 70%); legs smoke and spark; the barrage patches one wound. Six pips on the HUD (green / yellow / orange / red).
-- **Gun heat** (`systems/heat.ts`, numbers in `config.ts`): light-cannon rounds add heat; braking and planted legs cool it fast, pushing forward slowly.
-  At 100 the light cannon locks until 40. The barrage never adds heat and is never locked. One barrel never gets hot, two only when pushing for long,
-  three as soon as the player stays forward. COOLANT LINES is a new perk.
+- **Hit feedback**: floating `+N` on kills, sparks on exposed boss plating (dull tinks on armour), red screen-edge pulse on hull hits, muzzle smoke.
+  No hit-stop on purpose: freezing the game would pull it off the music clock.
 - **Settings** (`SETTINGS` on the start menu, and in the pause menu): music and SFX volume, audio offset (5 ms steps) and calibration,
   screen shake (off / half / full), screen flashes, touch buttons (auto / on / off). Pixel-perfect rendering is always enabled.
 - **Release**: `npm run package` writes `release/hexapod-hammer-v<version>-itch.zip` after checking the build; `release/itch-page.md` has the page copy.

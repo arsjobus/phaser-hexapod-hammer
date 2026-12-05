@@ -137,7 +137,6 @@ missions: tiny people (and military ambulances, trucks and jeeps) trail behind i
 
 ## Phase 9 - Polish and release  (DONE, pending play-test)
 - [x] SFX and hit feedback: synthesised sounds (`systems/sfx.ts`), kill pops, hull-hit pulse, sparks and tinks on bosses, muzzle smoke (the Phase 3 leftover), hot-gun glow
-- [x] Leg-by-leg damage: wounds on the nearest leg slow the walk, show as smoke and sparks, are patched one per barrage; HUD leg pips
 - [x] Overheat: gun heat bar, light cannon locks at 100 and resumes at 40; brake / planted legs cool, pushing heats; the barrage is exempt; COOLANT LINES perk
 - [x] Settings: volume (music, SFX), mute, audio offset and calibration, shake, flashes, touch; from the start menu and the pause menu
 - [x] Touch support and the pause menu (done in 7.6, now with settings)

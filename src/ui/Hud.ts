@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { BARRAGE_END, CYC, H, HULL_MAX, LATCH_START, LEG_MAX, W } from '../config';
+import { BARRAGE_END, CYC, H, HULL_MAX, LATCH_START, W } from '../config';
 import type { Mode } from '../types';
 
 type BitmapText = Phaser.GameObjects.BitmapText;
@@ -33,10 +33,6 @@ export interface HudState {
   beatsToLatch: number;
   /** The pace lever, 0 (full brake) .. 1 (full push), 0.5 = anchor. */
   lever: number;
-  /** Phase 9: gun heat 0..1, whether the light cannon is locked by overheating, and the wounds (0..LEG_MAX) on the six legs. */
-  heat: number;
-  overheated: boolean;
-  legs: readonly number[];
   /** 0..1: a red pulse on the screen edge right after the hull was hit. */
   hurt: number;
 }
@@ -51,7 +47,6 @@ export class Hud {
   private readonly bossName: BitmapText;
   private readonly bossState: BitmapText;
   private readonly rescueText: BitmapText;
-  private readonly heatText: BitmapText;
   private rescueLabel = '';
   private boss: BossHud | null = null;
   private lessonLabel = '';
@@ -64,7 +59,6 @@ export class Hud {
     this.edge = scene.add.graphics().setScrollFactor(0).setDepth(19);
     T(70, 3, 'SHIELD', 0x4ae8ff);
     T(70, 10, 'HULL', 0x5ad66f);
-    this.heatText = T(70, 17, 'HEAT', 0xffb060);
     this.kills = T(314, 6, 'ENEMY DOWNS 0').setOrigin(1, 0);
     this.modeText = T(160, 15, '').setOrigin(0.5, 0);
     T(314, 14, 'BEST ' + best, 0x8c7aa0).setOrigin(1, 0);
@@ -120,23 +114,12 @@ export class Hud {
     const e = this.edge;
     g.clear();
     e.clear();
-    g.fillStyle(0x14141e, 1).fillRect(5, 3, 62, 6).fillRect(5, 10, 62, 6).fillRect(5, 17, 62, 5).fillRect(99, 5, 122, 7);
+    g.fillStyle(0x14141e, 1).fillRect(5, 3, 62, 6).fillRect(5, 10, 62, 6).fillRect(99, 5, 122, 7);
     // Shield (cyan; flashes white while it recharges, the frame blinks red when it is all the way down) over the hull bar.
     const down = s.shield <= 0;
     if (down && Math.floor(s.time / 180) % 2 === 0) g.fillStyle(0xff3846, 1).fillRect(5, 3, 62, 1).fillRect(5, 8, 62, 1).fillRect(5, 3, 1, 6).fillRect(66, 3, 1, 6);
     g.fillStyle(s.recharging && Math.floor(s.time / 90) % 2 === 0 ? 0xe8ffff : 0x4ae8ff, 1).fillRect(6, 4, Math.max(0, Math.round((60 * s.shield) / s.shieldMax)), 4);
     g.fillStyle(s.hp > 30 ? 0x5ad66f : 0xff3846, 1).fillRect(6, 11, Math.max(0, Math.round((60 * s.hp) / HULL_MAX)), 4);
-    // Heat (Phase 9): cool blue-white, then orange, then red; the whole bar blinks and the label says so while the gun is locked.
-    const hot = s.overheated;
-    const blink = Math.floor(s.time / 120) % 2 === 0;
-    g.fillStyle(hot ? (blink ? 0xff3846 : 0x7a1a24) : s.heat > 0.75 ? 0xff5a30 : s.heat > 0.45 ? 0xff9628 : 0x7ac8ff, 1).fillRect(6, 18, Math.max(0, Math.round(60 * s.heat)), 3);
-    g.fillStyle(0xffffff, 0.5).fillRect(6 + Math.round(60 * 0.4), 17, 1, 5); // the mark an overheated gun has to cool to
-    this.heatText.setText(hot ? 'HOT!' : 'HEAT').setTint(hot ? (blink ? 0xff3846 : 0xffd25a) : 0xffb060);
-    // Legs (Phase 9): six pips, rear to front. Green = sound, yellow / orange = wounded, red = crippled.
-    s.legs.forEach((w, i) => {
-      g.fillStyle(0x14141e, 1).fillRect(95 + i * 6, 17, 5, 5);
-      g.fillStyle(w <= 0 ? 0x5ad66f : w === 1 ? 0xffd25a : w < LEG_MAX ? 0xff9628 : 0xff3846, 1).fillRect(96 + i * 6, 18, 3, 3);
-    });
     if (s.hurt > 0) e.fillStyle(0xff2030, 0.45 * s.hurt).fillRect(0, 0, W, 5).fillRect(0, H - 5, W, 5).fillRect(0, 0, 5, H).fillRect(W - 5, 0, 5, H);
     const bw = 120;
     const a = Math.round((bw * BARRAGE_END) / CYC);

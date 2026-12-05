@@ -9,14 +9,12 @@
 import Phaser from 'phaser';
 import {
   BEAT,
-  BIG_HIT,
   BOSS_DEATH_TIME,
   CYCLE_BEATS,
   FIRE_LEAD,
   FOOT_SPAN,
   GY,
   H,
-  LEG_MAX,
   MAX_ENEMIES,
   MAX_JOINED,
   PACE_MAX,
@@ -51,7 +49,6 @@ import { BeatClock } from '../systems/beatClock';
 import { BeatFx } from '../systems/beatFx';
 import { isPixelPerfect } from '../systems/display';
 import { FEED_STOCK, FeedDirector, type FodderType } from '../systems/feed';
-import { GunHeat } from '../systems/heat';
 import { PadInput } from '../systems/gamepad';
 import { onKey } from '../systems/keys';
 import { Particles } from '../systems/particles';
@@ -89,11 +86,6 @@ export class MainScene extends Phaser.Scene {
   private perks = perkEffects();
   private barrage: BarrageDef = equipped().barrage;
   private shieldBroke = false;
-  // Phase 9: gun heat, leg wounds, hit feedback
-  private heat = new GunHeat();
-  private heatWarned = false;
-  private legWarned = false;
-  private legFxT = 0;
   private hurtFlash = 0;
   private shieldDown = false;
   private lastTick = -1;
@@ -178,10 +170,6 @@ export class MainScene extends Phaser.Scene {
     this.perks = perkEffects();
     this.barrage = equipped().barrage;
     this.shieldBroke = false;
-    this.heat.reset();
-    this.heatWarned = false;
-    this.legWarned = false;
-    this.legFxT = 0;
     this.hurtFlash = 0;
     this.shieldDown = false;
     this.lastTick = -1;
@@ -370,7 +358,7 @@ export class MainScene extends Phaser.Scene {
         .setDepth(9);
       this.time.delayedCall(heavy ? 45 : 35, () => f.destroy());
       // Muzzle smoke (the Phase 3 leftover): a wisp off a barrel after raid fire, and off a hot gun on the light cannon.
-      if (Math.random() < (heavy ? 0.3 : this.heat.frac * 0.5)) this.particles.smoke(t.x, t.y, 14, 0x8a8aa0, 0.35);
+      if (heavy && Math.random() < 0.3) this.particles.smoke(t.x, t.y, 14, 0x8a8aa0, 0.35);
       if (heavy) {
         const c = this.add.image(hx.turret.x, hx.turret.y - 2, 'casing').setDepth(9);
         this.particles.add({ s: c, vx: -(20 + Math.random() * 30), vy: -(40 + Math.random() * 40), g: 320, life: 0.7, fade: true });
@@ -453,11 +441,10 @@ export class MainScene extends Phaser.Scene {
     this.shake = Math.max(this.shake, r.hull > 0 ? 2 : 1);
     if (r.shield > 0) sfx.play('shieldHit');
     if (r.hull > 0) {
-      // Past the shield: the hull rings, the screen edge pulses red, and the nearest leg is wounded (two wounds for a big hit).
+      // Past the shield, the hull rings and the screen edge pulses red.
       sfx.play('hullHit');
       this.hurtFlash = 1;
       this.shake = Math.max(this.shake, 3);
-      for (let i = 0; i < (r.hull >= BIG_HIT ? 2 : 1); i++) this.woundLeg(c.x);
     }
     if (r.broke) {
       sfx.play('shieldBreak');
@@ -469,21 +456,6 @@ export class MainScene extends Phaser.Scene {
       this.shake = Math.max(this.shake, 3);
     }
     if (hx.hp <= 0) this.die();
-  }
-
-  /** Phase 9: a hit reached the hull at screen x. The nearest leg takes a wound: sparks and smoke now, a slower walk until patched. */
-  private woundLeg(x: number): void {
-    const w = this.hexapod.hurtLeg(x);
-    if (!w) return;
-    const f = this.hexapod.footPoint(w.leg);
-    this.particles.sparks(f.x, f.y - 16, 8, 0xffd25a, 70);
-    this.particles.smoke(f.x, f.y - 18, 0, 0x15101c, 1);
-    sfx.play('legHit');
-    if (w.level >= LEG_MAX) this.coach.say('LEG CRIPPLED! THE WALK SLOWS', 2.4, 0xff3846);
-    else if (!this.legWarned) {
-      this.legWarned = true;
-      this.coach.say('LEG HIT! THE BARRAGE PATCHES IT', 2.6, 0xff9628);
-    }
   }
 
   /** A floating "+N" that rises off a kill (at most a few at a time, so a barrage does not bury the screen in numbers). */
@@ -946,7 +918,7 @@ export class MainScene extends Phaser.Scene {
       return;
     }
     if (!this.started) {
-      this.hud.draw({ started: false, hp: hx.hp, shield: hx.shield, shieldMax: hx.shieldMax, recharging: false, time, mode: 'move', cyclePos: 0, beatFrac: 0, warn: false, beatsToLatch: 0, lever: 0.5, heat: 0, overheated: false, legs: hx.legs.wounds, hurt: 0 });
+      this.hud.draw({ started: false, hp: hx.hp, shield: hx.shield, shieldMax: hx.shieldMax, recharging: false, time, mode: 'move', cyclePos: 0, beatFrac: 0, warn: false, beatsToLatch: 0, lever: 0.5, hurt: 0 });
       return;
     }
 
@@ -989,20 +961,14 @@ export class MainScene extends Phaser.Scene {
     }
     if (mode !== this.lastMode) {
       if (this.lastMode === 'barrage') {
-        // The barrage is over: the reactor cools down and the hull patches itself.
+        // The barrage is over: the hull patches itself.
         const fixed = hx.repair(this.perks.barrageRepair);
-        const patched = hx.legs.repairOne(); // Phase 9: the barrage also patches one leg wound, worst leg first
         addStat('barrages');
         flushSave();
         this.earn();
         const said: string[] = [];
         if (fixed > 0) said.push('HULL REPAIRED +' + fixed);
-        if (patched !== null) said.push('LEG PATCHED');
         if (said.length > 0) this.coach.say(said.join('  '), 2);
-        if (this.heat.value > 20) {
-          for (const t of hx.barrelShots()) this.particles.smoke(t.x, t.y, 16, 0xc8d0e0, 0.7);
-          sfx.play('vent', { gain: 0.6 });
-        }
         // A mini-boss that outlived the barrage after its own cycle pulls out.
         const b = this.boss;
         if (b && b.mini && !b.dying && b.brain.state !== 'retreat' && beat.cycle > this.bossCycle) {
@@ -1024,7 +990,7 @@ export class MainScene extends Phaser.Scene {
     const grade = Phaser.Math.Clamp(hx.tilt, -0.6, 0.6); // negative = climbing
     const slopeMul = 1 + (grade > 0 ? grade * SLOPE_DRAG * 0.5 : grade * SLOPE_DRAG);
     this.scroll.snap = snap;
-    this.scroll.update(dt, planted || hx.legsPlanted, beat.slow * pace * slopeMul * hx.legs.speedMul); // wounded legs slow the walk (Phase 9)
+    this.scroll.update(dt, planted || hx.legsPlanted, beat.slow * pace * slopeMul);
     this.terrainView.update(this.scroll.distance, snap);
     const fx = this.beatFx.update(beat, this.terrainView.surface);
     if (fx.edge && fx.accent && mode === 'latch' && !planted) this.shake = Math.max(this.shake, 1);
@@ -1034,7 +1000,7 @@ export class MainScene extends Phaser.Scene {
     // Aim: keys, d-pad and left stick turn the turret; the right stick sets its angle. Using any of them takes the
     // turret off the mouse until the mouse moves again. Movement also freezes the current aim direction: otherwise
     // the stationary mouse target is remeasured from the leaning/moving turret mount and makes the gun drift.
-    const aimRate = Phaser.Math.Clamp((k.DOWN.isDown ? 1 : 0) - (k.UP.isDown ? 1 : 0) + pf.aimRate, -1, 1);
+    const aimRate = Phaser.Math.Clamp(((k.DOWN.isDown ? 1 : 0) - (k.UP.isDown ? 1 : 0) + pf.aimRate) * 0.4, -1, 1);
     const moveDir = Phaser.Math.Clamp((k.D.isDown || k.RIGHT.isDown ? 1 : 0) - (k.A.isDown || k.LEFT.isDown ? 1 : 0) + pf.nudge + this.controls.dir, -1, 1);
     if (aimRate !== 0 || pf.aimAngle !== null || moveDir !== 0) this.aimSource = 'manual';
     hx.update(dt, {
@@ -1045,13 +1011,6 @@ export class MainScene extends Phaser.Scene {
       snap,
       ground: this.hexGround(),
     });
-    // Phase 9: the gun cools (fast when braking, planted, or with coolant), shows its heat, and steams when locked.
-    if (this.heat.update(dt, hx.lever, planted || hx.legsPlanted, this.perks.coolMul)) {
-      this.coach.say('GUN COOLED', 1.5, 0x4ae8ff);
-      sfx.play('vent');
-    }
-    hx.heatGlow = this.heat.frac;
-    if (this.heat.locked && Math.random() < dt * 14) for (const t of hx.barrelShots()) this.particles.smoke(t.x, t.y, 12, 0xc8d0e0, 0.5);
     // A little chime when a broken shield is whole again.
     if (hx.shield <= 0) this.shieldDown = true;
     else if (this.shieldDown && hx.shield >= hx.shieldMax) {
@@ -1061,18 +1020,6 @@ export class MainScene extends Phaser.Scene {
     this.shieldFx.update(dt, hx, snap);
     this.convoy?.update({ dt, time, hexX: hx.x, scroll: this.scroll.speed, planted: planted || hx.legsPlanted, snap, groundAt: this.groundAt });
     this.updateWorld(dt, time, snap);
-    // Wounded legs smoke, and the worse ones throw sparks.
-    this.legFxT -= dt;
-    if (this.legFxT <= 0) {
-      this.legFxT = 0.12;
-      hx.legs.wounds.forEach((w, i) => {
-        if (w <= 0) return;
-        const f = hx.footPoint(i);
-        if (Math.random() < 0.18 * w) this.particles.smoke(f.x, f.y - 16, 0, 0x2a2430, 0.9);
-        if (w >= 2 && Math.random() < 0.12 * w) this.particles.sparks(f.x, f.y - 18, 2, 0xffd25a, 40);
-      });
-    }
-
     // ---------- weapons
     if (mode === 'barrage') {
       // Each barrage has an id (it keeps counting across loops of the track), so the beat map's fire pattern restarts
@@ -1091,17 +1038,7 @@ export class MainScene extends Phaser.Scene {
       const eighth = Math.floor((beat.runBeat + FIRE_LEAD / BEAT) * 2);
       if (eighth !== this.lastEighth) {
         this.lastEighth = eighth;
-        // Phase 9: an overheated light cannon is locked until it has cooled; the raid fire above is never locked or heated.
-        if (!this.heat.locked) {
-          const barrels = this.fire(false, beat.accent && eighth % 2 === 0);
-          if (this.heat.add(barrels)) {
-            this.coach.say('GUN OVERHEAT! BRAKE TO COOL IT', 2.4, 0xff3846);
-            sfx.play('overheat');
-          } else if (!this.heatWarned && this.heat.frac > 0.75) {
-            this.heatWarned = true;
-            this.coach.say('GUN GETTING HOT. BRAKE TO COOL IT', 2.4, 0xffb060);
-          }
-        }
+        this.fire(false, beat.accent && eighth % 2 === 0);
       }
     }
 
@@ -1251,7 +1188,7 @@ export class MainScene extends Phaser.Scene {
     const bb = this.boss;
     this.hud.setBoss(bb ? { name: bb.title, frac: Math.max(0, bb.hp / bb.maxHp), exposed: bb.exposed && !bb.dying, mini: bb.mini } : null);
     this.coach.update(dt, this.lesson, beat.barInCycle);
-    this.hud.draw({ started: true, hp: hx.hp, shield: hx.shield, shieldMax: hx.shieldMax, recharging: hx.recharging, time, mode, cyclePos: p, beatFrac: beat.beatFrac, warn: beat.warn, beatsToLatch: beat.beatsToLatch, lever: hx.lever, heat: this.heat.frac, overheated: this.heat.locked, legs: hx.legs.wounds, hurt: this.hurtFlash });
+    this.hud.draw({ started: true, hp: hx.hp, shield: hx.shield, shieldMax: hx.shieldMax, recharging: hx.recharging, time, mode, cyclePos: p, beatFrac: beat.beatFrac, warn: beat.warn, beatsToLatch: beat.beatsToLatch, lever: hx.lever, hurt: this.hurtFlash });
     this.debug.update(delta, beat, this.beats.info());
   }
 }
