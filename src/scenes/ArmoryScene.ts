@@ -64,14 +64,14 @@ export class ArmoryScene extends Phaser.Scene {
         });
       });
     }
-    items.push({ label: 'BACK', rect: { x: 242, y: 126, w: 144, h: 18 }, onSelect: () => this.scene.start('Start') });
-    this.menu = new Menu(this, items, { depth: 40, onCancel: () => this.scene.start('Start'), onChange: (i) => this.show(i) });
+    const back = (): void => this.scene.start('Start');
+    items.push({ label: 'BACK', onSelect: back, rect: { x: W / 2, y: H - 28, w: 120, h: 20 } });
+    this.menu = new Menu(this, items, { x: W / 2, y: H - 26, w: 120, h: 20, depth: 40, onCancel: back, onChange: (i) => this.show(i) });
     bindGlobalKeys(this);
 
     this.name = this.add.bitmapText(170, 104, 'px', '').setTint(0xffd25a).setDepth(31);
     this.blurb = this.add.bitmapText(170, 112, 'px', '').setTint(0xffffff).setDepth(31);
     this.state = this.add.bitmapText(170, 120, 'px', '').setDepth(31);
-    this.add.bitmapText(W / 2, H - 9, 'px', 'ARROWS CHOOSE   ENTER OR CLICK EQUIPS   ESC BACK').setOrigin(0.5, 0).setTint(0xb8c0d8).setDepth(31);
     this.show(0);
   }
 

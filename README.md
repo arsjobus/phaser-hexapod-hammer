@@ -151,6 +151,9 @@ button list is a `ui/Menu.ts`: click / tap, arrows or WASD + ENTER / SPACE (ESC 
 the browser still has audio locked (a pad press cannot unlock it) a small card waits for a click or key first. In a level
 ESC pauses (see Phase 7.6) and R restarts. The old LEFT / RIGHT picker on the title card is gone.
 
+**Menu spacing standard:** button rows use a 17 px hit area with a 4 px vertical gap. The six settings rows follow this
+standard; the Back button remains separately positioned at the bottom of the panel.
+
 ## Escort and the convoy (Phase 7.5)
 **Design pillar: the hexapod keeps people safe when they have to move.** It is not only a gun, it walks point. A group of
 tiny people trails behind it, and on escort missions military vehicles (ambulances, troop trucks, jeeps) as well; every

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { H, W } from '../config';
-import { CREDITS, CREDITS_TAGLINE, CREDITS_THANKS, CREDITS_TITLE } from '../data/credits';
+import { CREDITS, CREDITS_TAGLINE, CREDITS_THANKS, CREDITS_TITLE, validateCredits } from '../data/credits';
 import { Backdrop } from '../systems/backdrop';
 import { PadInput } from '../systems/gamepad';
 import { bindGlobalKeys, handleGlobalPad } from '../systems/menuInput';
@@ -17,6 +17,7 @@ export class CreditsScene extends Phaser.Scene {
   }
 
   create(): void {
+    validateCredits();
     this.cameras.main.setRoundPixels(true);
     this.backdrop = new Backdrop(this, undefined, { people: 8, vehicles: ['ambulance', 'truck'] });
     this.pad = new PadInput(this);

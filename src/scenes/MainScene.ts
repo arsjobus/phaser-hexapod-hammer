@@ -883,9 +883,12 @@ export class MainScene extends Phaser.Scene {
     const fresh = newGearNames(had);
     const next = Math.min(LEVELS.length - 1, this.levelIdx + 1);
     const items = [
-      ...(save.pending ? [{ label: 'CHOOSE UPGRADE', run: () => this.toUpgrade(last ? undefined : next) }] : []),
-      last ? { label: 'PLAY AGAIN', run: () => this.go(this.levelIdx) } : { label: 'NEXT LEVEL', run: () => this.go(next) },
-      { label: 'LEVEL SELECT', run: () => this.toMenu('LevelSelect', { focus: last ? this.levelIdx : next }) },
+      {
+        label: 'NEXT LEVEL',
+        run: () => save.pending
+          ? this.toUpgrade(last ? undefined : next)
+          : this.go(last ? this.levelIdx : next),
+      },
       { label: 'MAIN MENU', run: () => this.toMenu('Start') },
     ];
     const extra: [number, string, number, number][] = [];

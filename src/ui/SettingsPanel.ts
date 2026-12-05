@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import { H, W } from '../config';
 import type { PadFrame } from '../systems/gamepad';
-import { getSettings, resetSettings, updateSettings } from '../systems/settings';
+import { getSettings, updateSettings } from '../systems/settings';
 import { cycleTouchPref, getTouchPref } from '../systems/touchPref';
 import { resetSave } from '../systems/save';
 import { Menu, type MenuItem } from './Menu';
@@ -36,24 +36,25 @@ export class SettingsPanel {
       this.texts.push(scene.add.bitmapText(x, y, 'px', s).setOrigin(0.5, 0).setScale(scale).setTint(tint).setScrollFactor(0).setDepth(d + 3));
     };
     T(W / 2, 5, 'SETTINGS', 0xffd25a, 2);
-    T(W / 2, H - 9, 'ARROWS CHOOSE   ENTER OR CLICK CHANGES   ESC BACK', 0xb8c0d8);
 
     const items: MenuItem[] = [];
-    let y = 24;
+    // Match the start menu's button spacing: 17 px tall with a 4 px gap.
+    let y = 20;
     const row = (): number => {
       const r = y;
-      y += 17;
+      y += 21;
       return r;
     };
     const again = (): void => this.menu.refresh();
     const wide = (label: () => string, onSelect: () => void): void => {
-      items.push({ label, onSelect: () => (onSelect(), again()), rect: { x: 150, y: row(), w: 224, h: 15 } });
+      // Phaser positions these rectangles by their center. Match the full span of a value row (38–280 px).
+      items.push({ label, onSelect: () => (onSelect(), again()), rect: { x: W / 2, y: row(), w: 242, h: 17 } });
     };
     const value = (label: () => string, step: (by: number, wrap: boolean) => void): void => {
       const ry = row();
-      items.push({ label, onSelect: () => (step(1, true), again()), rect: { x: 120, y: ry, w: 164, h: 15 } });
-      items.push({ label: '-', onSelect: () => (step(-1, false), again()), rect: { x: 218, y: ry, w: 32, h: 15 } });
-      items.push({ label: '+', onSelect: () => (step(1, false), again()), rect: { x: 264, y: ry, w: 32, h: 15 } });
+      items.push({ label, onSelect: () => (step(1, true), again()), rect: { x: 121, y: ry, w: 164, h: 17 } });
+      items.push({ label: '-', onSelect: () => (step(-1, false), again()), rect: { x: 219, y: ry, w: 32, h: 17 } });
+      items.push({ label: '+', onSelect: () => (step(1, false), again()), rect: { x: 265, y: ry, w: 32, h: 17 } });
     };
     const volume = (key: 'music' | 'sfx') => (by: number, wrap: boolean): void => {
       const v = getSettings()[key] + by;
@@ -71,9 +72,8 @@ export class SettingsPanel {
     );
     wide(() => 'SCREEN FLASHES  ' + (getSettings().flashes ? 'ON' : 'OFF'), () => updateSettings({ flashes: !getSettings().flashes }));
     wide(() => 'TOUCH BUTTONS  ' + getTouchPref().toUpperCase(), () => void cycleTouchPref());
-    wide(() => 'RESET SETTINGS', () => resetSettings());
     const eraseIndex = items.length;
-    wide(() => this.eraseArmed ? 'SURE? PRESS AGAIN' : 'ERASE SAVE', () => {
+    wide(() => this.eraseArmed ? 'SURE? PRESS AGAIN' : 'RESET PROGRESS', () => {
       if (!this.eraseArmed) {
         this.eraseArmed = true;
         return;
@@ -82,7 +82,7 @@ export class SettingsPanel {
       this.eraseArmed = false;
       opts.onEraseSave?.();
     });
-    items.push({ label: 'BACK', onSelect: opts.onBack, rect: { x: 150, y: y + 2, w: 224, h: 15 } });
+    items.push({ label: 'BACK', onSelect: opts.onBack, rect: { x: W / 2, y: H - 28, w: 120, h: 20 } });
 
     this.menu = new Menu(scene, items, {
       depth: d,

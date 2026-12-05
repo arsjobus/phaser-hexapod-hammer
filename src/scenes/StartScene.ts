@@ -43,8 +43,8 @@ export class StartScene extends Phaser.Scene {
       { label: 'LEVEL SELECT', onSelect: () => this.scene.start('LevelSelect') },
       { label: 'ARMORY', onSelect: () => this.scene.start('Armory') },
       { label: 'ACHIEVEMENTS', onSelect: () => this.scene.start('Achievements') },
-      { label: 'SETTINGS', onSelect: () => this.scene.start('Settings') },
-      { label: 'CREDITS', onSelect: () => this.scene.start('Credits') },
+      { label: 'SETTINGS', rect: { x: 211, y: 138, w: 60, h: 17 }, onSelect: () => this.scene.start('Settings') },
+      { label: 'CREDITS', rect: { x: 277, y: 138, w: 60, h: 17 }, onSelect: () => this.scene.start('Credits') },
     );
     const crowded = items.length > 6;
     this.menu = new Menu(this, items, { x: 244, y: crowded ? 48 : 54, w: 126, h: crowded ? 15 : 17, gap: crowded ? 3 : 4 });
