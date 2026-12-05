@@ -1036,7 +1036,12 @@ export class MainScene extends Phaser.Scene {
     } else {
       // The light cannon fires on the 8th notes (so it is part of the music), also through the planted latch phase.
       const eighth = Math.floor((beat.runBeat + FIRE_LEAD / BEAT) * 2);
-      if (eighth !== this.lastEighth) {
+      // Establish the clock position on the first update without treating scene startup as a trigger pull.
+      // The first update can happen mid-eighth (depending on audio startup/frame timing), so firing here
+      // creates a stray opening shot or wide volley before the first scheduled boundary.
+      if (this.lastEighth < 0) {
+        this.lastEighth = eighth;
+      } else if (eighth !== this.lastEighth) {
         this.lastEighth = eighth;
         this.fire(false, beat.accent && eighth % 2 === 0);
       }
