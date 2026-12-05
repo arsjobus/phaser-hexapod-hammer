@@ -42,14 +42,12 @@ export class Hud {
   private readonly edge: Phaser.GameObjects.Graphics;
   private readonly kills: BitmapText;
   private readonly modeText: BitmapText;
-  private readonly lessonText: BitmapText;
   private readonly levelText: BitmapText;
   private readonly bossName: BitmapText;
   private readonly bossState: BitmapText;
   private readonly rescueText: BitmapText;
   private rescueLabel = '';
   private boss: BossHud | null = null;
-  private lessonLabel = '';
   private levelLabel = '';
 
   constructor(scene: Phaser.Scene, best: number) {
@@ -57,26 +55,16 @@ export class Hud {
       scene.add.bitmapText(x, y, 'px', s).setTint(tint).setScrollFactor(0).setDepth(21);
     this.bars = scene.add.graphics().setScrollFactor(0).setDepth(20);
     this.edge = scene.add.graphics().setScrollFactor(0).setDepth(19);
-    T(70, 3, 'SHIELD', 0x4ae8ff);
-    T(70, 10, 'HULL', 0x5ad66f);
     this.kills = T(314, 6, 'ENEMY DOWNS 0').setOrigin(1, 0);
     this.modeText = T(160, 15, '').setOrigin(0.5, 0);
     T(314, 14, 'BEST ' + best, 0x8c7aa0).setOrigin(1, 0);
-    this.lessonText = T(6, 24, '');
     this.levelText = T(314, 22, '', 0x8c7aa0).setOrigin(1, 0);
     this.bossName = T(160, 160, '').setOrigin(0.5, 0).setVisible(false);
     this.bossState = T(244, 168, '').setVisible(false);
     // Pace gauge (Phase 7.6): BRAKE <-> PUSH under the cycle bar.
     T(104, 23, 'BRAKE', 0x4ae8ff);
     T(194, 23, 'PUSH', 0xff9628);
-    this.rescueText = T(6, 44, '', 0x5ad66f).setVisible(false);
-  }
-
-  /** Lesson badge under the hull bar, e.g. "INTRO DRONES" (green), "PRACTICE FULL PATROL" (yellow), "MASTERY" (red). */
-  setLesson(label: string, tint: number): void {
-    if (label === this.lessonLabel) return;
-    this.lessonLabel = label;
-    this.lessonText.setText(label).setTint(tint);
+    this.rescueText = T(314, 31, '', 0x5ad66f).setOrigin(1, 0).setVisible(false);
   }
 
   /** Level and cycle progress under BEST, e.g. "LV 3  CYCLE 2/6". */
@@ -114,12 +102,12 @@ export class Hud {
     const e = this.edge;
     g.clear();
     e.clear();
-    g.fillStyle(0x14141e, 1).fillRect(5, 3, 62, 6).fillRect(5, 10, 62, 6).fillRect(99, 5, 122, 7);
+    g.fillStyle(0x14141e, 1).fillRect(5, 5, 62, 6).fillRect(5, 12, 62, 6).fillRect(99, 5, 122, 7);
     // Shield (cyan; flashes white while it recharges, the frame blinks red when it is all the way down) over the hull bar.
     const down = s.shield <= 0;
-    if (down && Math.floor(s.time / 180) % 2 === 0) g.fillStyle(0xff3846, 1).fillRect(5, 3, 62, 1).fillRect(5, 8, 62, 1).fillRect(5, 3, 1, 6).fillRect(66, 3, 1, 6);
-    g.fillStyle(s.recharging && Math.floor(s.time / 90) % 2 === 0 ? 0xe8ffff : 0x4ae8ff, 1).fillRect(6, 4, Math.max(0, Math.round((60 * s.shield) / s.shieldMax)), 4);
-    g.fillStyle(s.hp > 30 ? 0x5ad66f : 0xff3846, 1).fillRect(6, 11, Math.max(0, Math.round((60 * s.hp) / HULL_MAX)), 4);
+    if (down && Math.floor(s.time / 180) % 2 === 0) g.fillStyle(0xff3846, 1).fillRect(5, 5, 62, 1).fillRect(5, 10, 62, 1).fillRect(5, 5, 1, 6).fillRect(66, 5, 1, 6);
+    g.fillStyle(s.recharging && Math.floor(s.time / 90) % 2 === 0 ? 0xe8ffff : 0x4ae8ff, 1).fillRect(6, 6, Math.max(0, Math.round((60 * s.shield) / s.shieldMax)), 4);
+    g.fillStyle(s.hp > 30 ? 0x5ad66f : 0xff3846, 1).fillRect(6, 13, Math.max(0, Math.round((60 * s.hp) / HULL_MAX)), 4);
     if (s.hurt > 0) e.fillStyle(0xff2030, 0.45 * s.hurt).fillRect(0, 0, W, 5).fillRect(0, H - 5, W, 5).fillRect(0, 0, 5, H).fillRect(W - 5, 0, 5, H);
     const bw = 120;
     const a = Math.round((bw * BARRAGE_END) / CYC);

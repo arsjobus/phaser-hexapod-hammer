@@ -46,7 +46,7 @@ export class Controls {
       g.fillTriangle(cx + dir * 5, cy, cx - dir * 4, cy - 6, cx - dir * 4, cy + 6);
     };
     this.pads = { back: mk(4, 142, 30, 34, arrow(-1)), fwd: mk(38, 142, 30, 34, arrow(1)) };
-    this.pause = mk(294, 43, 22, 16, (g) => {
+    this.pause = mk(4, 43, 22, 16, (g) => {
       g.fillStyle(0xffffff, 0.95).fillRect(7, 4, 3, 8).fillRect(12, 4, 3, 8);
     });
 

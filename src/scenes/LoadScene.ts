@@ -23,8 +23,8 @@ const TIPS = [
 ];
 
 /**
- * The loading screen (Phase 8). It preloads every texture, sheet and the music behind a progress bar with a little hexapod that
- * walks along the bar's head (the real `Hexapod`, with the player's equipped gun and skin, as soon as its own sheets are in).
+ * The loading screen (Phase 8). It preloads every texture, sheet and the music behind a progress bar with a little hexapod
+ * centered above it (the real `Hexapod`, with the player's equipped gun and skin, as soon as its own sheets are in).
  * When the last file has arrived the animations are built, the bar fills, READY blinks, and the full screen is held for
  * `LOAD_HOLD` seconds before fading into the start menu, so the player sees that everything is loaded. Audio files count as
  * loaded only once Phaser has decoded them, so the first level never stalls on a decode.
@@ -47,6 +47,7 @@ export class LoadScene extends Phaser.Scene {
   private leaving = false;
   private tipT = 0;
   private tipI = 0;
+  private readyAim?: number;
 
   constructor() {
     super('Load');
@@ -61,6 +62,7 @@ export class LoadScene extends Phaser.Scene {
     this.leaving = false;
     this.tipT = 0;
     this.tipI = 0;
+    this.readyAim = undefined;
     this.walker = undefined;
     this.labels = new Map();
   }
@@ -127,9 +129,9 @@ export class LoadScene extends Phaser.Scene {
   /** The walker needs its three leg/hull sheets, the equipped gun and the swivel head; build it as soon as they are all in. */
   private tryWalker(): void {
     if (this.walker || this.leaving) return;
-    const need = ['hex_far', 'hex_hull', 'hex_near', 'turret_head', equipped().skin.hullKey, ...TURRETS.map((t) => t.key)];
+    const need = ['hex_far', 'hex_hull', 'hex_near', 'turret_head', ...TURRETS.map((t) => t.key)];
     if (!need.every((k) => this.textures.exists(k))) return;
-    const hx = new Hexapod(this);
+    const hx = new Hexapod(this, SKINS[0]);
     // The hexapod's parts are placed in absolute coordinates, so they ride in a container that carries them along the bar.
     const holder = this.add.container(0, 0, [hx.legsFar, hx.hull, hx.legsNear, hx.turret, hx.head]);
     this.walker = { hx, holder };
@@ -179,15 +181,16 @@ export class LoadScene extends Phaser.Scene {
       this.count.setText('CHECK THE CONNECTION AND CLICK TO RELOAD').setTint(0xffffff);
     }
 
-    // The hexapod walks along the head of the bar at its own pace and stands still once everything is in.
+    // Keep the hexapod fixed above the middle of the bar while its legs animate in place.
     const w = this.walker;
     if (w) {
-      w.holder.setPosition(Math.round(BAR_X + fill - ANCHOR_X), BAR_Y - 1 - GY);
+      w.holder.setPosition(Math.round(BAR_X + BAR_W / 2 - ANCHOR_X), BAR_Y - 1 - GY);
+      if (full && this.readyAim === undefined) this.readyAim = w.hx.aimAngle;
       w.hx.update(dt, {
-        planted: false,
+        planted: full,
         scrollSpeed: full || this.failed ? 0 : 72,
         dir: 0,
-        aim: { point: null, rate: 0, angle: full ? -0.35 : -0.12 + Math.sin(time / 420) * 0.08 },
+        aim: { point: null, rate: 0, angle: full ? this.readyAim! : -0.12 + Math.sin(time / 420) * 0.08 },
         snap: true,
       });
     }

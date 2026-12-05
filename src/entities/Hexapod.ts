@@ -28,7 +28,7 @@ import {
   WALK_CYCLE_PX,
   WALK_FRAMES,
 } from '../config';
-import { barrelShots, equipped, TURRETS, type TurretDef } from '../data/gear';
+import { barrelShots, equipped, TURRETS, type SkinDef, type TurretDef } from '../data/gear';
 import { perkEffects } from '../data/perks';
 
 export interface HexapodInput {
@@ -133,7 +133,7 @@ export class Hexapod {
   private sinceHit = 99;
   private rechargeAfter = SHIELD_DELAY;
 
-  constructor(scene: Phaser.Scene) {
+  constructor(scene: Phaser.Scene, skinOverride?: SkinDef) {
     const mk = (key: string, frame: number, depth: number): Phaser.GameObjects.Sprite =>
       scene.add.sprite(this.x, this.y, key, frame).setOrigin(0.5, FEET_ORIGIN_Y).setDepth(depth);
     this.legsFar = mk('hex_far', IDLE_FRAME, 5.4);
@@ -141,7 +141,7 @@ export class Hexapod {
     this.legsNear = mk('hex_near', IDLE_FRAME, 6);
     this.turret = scene.add.image(0, 0, TURRETS[0].key).setDepth(7);
     this.head = scene.add.image(0, 0, 'turret_head').setDepth(7.1);
-    this.applyGear();
+    this.applyGear(skinOverride);
   }
 
   /** Shield capacity (50 plus the Shield Cells perk). */
@@ -150,11 +150,12 @@ export class Hexapod {
   }
 
   /** Put the equipped gun and walker skin (chassis and legs) on the walker (called at start and when the Armory changes the loadout). */
-  applyGear(): void {
+  applyGear(skinOverride?: SkinDef): void {
     const g = equipped();
     this.gun = g.turret;
-    this.skinTint = g.skin.tint;
-    this.hull.setTexture(g.skin.hullKey); // a skin is the whole walker: the chassis has its own recoloured sheet, the legs a tint
+    const skin = skinOverride ?? g.skin;
+    this.skinTint = skin.tint;
+    this.hull.setTexture(skin.hullKey); // a skin is the whole walker: the chassis has its own recoloured sheet, the legs a tint
     this.turret.setTexture(this.gun.key).setOrigin(this.gun.pivot[0] / this.gun.size[0], this.gun.pivot[1] / this.gun.size[1]);
   }
 

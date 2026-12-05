@@ -27,7 +27,7 @@ import {
 } from '../config';
 import { checkAchievements } from '../data/achievements';
 import { patternOf } from '../data/beatmap';
-import { STAGE_TINT, validateCurriculum, type Lesson } from '../data/curriculum';
+import { validateCurriculum, type Lesson } from '../data/curriculum';
 import { bossDef, validateBosses } from '../data/bosses';
 import { convoyLabel, validateCheers } from '../data/convoy';
 import { LEVELS, buildLevel, validateLevels, type Gate, type Level } from '../data/levels';
@@ -1188,7 +1188,6 @@ export class MainScene extends Phaser.Scene {
 
     this.hud.setKills(this.score);
     this.hud.setRescue(this.rescued, this.seen);
-    this.hud.setLesson(this.lesson.stage === 'gate' ? this.lesson.title : this.lesson.stage.toUpperCase() + ' ' + this.lesson.title, STAGE_TINT[this.lesson.stage]);
     this.hud.setLevel(`LV ${this.levelIdx + 1}  CYCLE ${Math.min(this.level.cycles, beat.cycle + 1)}/${this.level.cycles}`);
     const bb = this.boss;
     this.hud.setBoss(bb ? { name: bb.title, frac: Math.max(0, bb.hp / bb.maxHp), exposed: bb.exposed && !bb.dying, mini: bb.mini } : null);
