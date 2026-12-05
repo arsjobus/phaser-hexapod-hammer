@@ -826,7 +826,7 @@ export class MainScene extends Phaser.Scene {
     this.dim.setFillStyle(0x0b0614, alpha).setVisible(true);
     for (const [y, text, scale, tint] of lines) this.ov.push(this.label(160, y, text, scale, tint, 32));
     const tight = items.length > 3; // the level-clear card gets a fourth button when an upgrade pick is waiting
-    this.menu = new Menu(this, items.map((i) => ({ label: i.label, onSelect: i.run })), { x: 160, y: menuY, w: 130, h: tight ? 12 : 13, gap: tight ? 2 : 3, depth: 40 });
+    this.menu = new Menu(this, items.map((i) => ({ label: i.label, onSelect: i.run })), { x: 160, y: menuY, w: 144, h: tight ? 16 : 18, gap: tight ? 4 : 6, depth: 40 });
   }
 
   private die(): void {

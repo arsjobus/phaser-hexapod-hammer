@@ -21,6 +21,7 @@ export class SettingsScene extends Phaser.Scene {
     this.pad = new PadInput(this);
     this.add.rectangle(0, 0, W, H, 0x0b0614, 0.8).setOrigin(0).setScrollFactor(0).setDepth(30);
     this.panel = new SettingsPanel(this, { depth: 40, onBack: () => this.scene.start('Start') });
+    this.add.bitmapText(W - 3, H - 9, 'px', 'V' + __VERSION__).setOrigin(1, 0).setTint(0x8c7aa0).setScrollFactor(0).setDepth(41);
     bindGlobalKeys(this, () => this.panel.refresh());
   }
 

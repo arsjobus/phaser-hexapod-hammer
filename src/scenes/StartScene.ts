@@ -46,12 +46,12 @@ export class StartScene extends Phaser.Scene {
       { label: 'SETTINGS', onSelect: () => this.scene.start('Settings') },
       { label: 'CREDITS', onSelect: () => this.scene.start('Credits') },
     );
-    this.menu = new Menu(this, items, { x: 244, y: 60, w: 118, h: 12, gap: 3 });
+    const crowded = items.length > 6;
+    this.menu = new Menu(this, items, { x: 244, y: crowded ? 48 : 54, w: 126, h: crowded ? 15 : 17, gap: crowded ? 3 : 4 });
     bindGlobalKeys(this, () => this.menu.refresh());
 
     const o = Math.round(currentOffset() * 1000);
-    this.label(W / 2, H - 9, 'UP DOWN ENTER OR CLICK' + (o === 0 ? '' : `   AUDIO ${o > 0 ? '+' : '-'}${Math.abs(o)} MS`), 1, 0xffffff, 0.8, 41);
-    this.add.bitmapText(W - 3, H - 9, 'px', 'V' + __VERSION__).setOrigin(1, 0).setTint(0x8c7aa0).setDepth(41);
+    if (o !== 0) this.label(W / 2, H - 9, `AUDIO ${o > 0 ? '+' : '-'}${Math.abs(o)} MS`, 1, 0xffffff, 0.8, 41);
   }
 
   private label(x: number, y: number, s: string, scale = 1, tint = 0xffffff, alpha = 1, depth = 31): void {

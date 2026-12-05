@@ -45,7 +45,7 @@ export class PauseScene extends Phaser.Scene {
         { label: 'SETTINGS', onSelect: () => this.openSettings() },
         { label: 'MAIN MENU', onSelect: () => d.onQuit() },
       ],
-      { x: 160, y: 86, w: 130, h: 13, gap: 3, depth: 40, onCancel: () => d.onResume() },
+      { x: 160, y: 82, w: 144, h: 18, gap: 6, depth: 40, onCancel: () => d.onResume() },
     );
   }
 
@@ -53,7 +53,7 @@ export class PauseScene extends Phaser.Scene {
     this.menu?.setVisible(false);
     for (const t of this.texts) t.setVisible(false);
     this.shade?.setFillStyle(0x0b0614, 0.9);
-    this.panel = new SettingsPanel(this, { depth: 50, onBack: () => this.closeSettings() });
+    this.panel = new SettingsPanel(this, { depth: 50, onBack: () => this.closeSettings(), onEraseSave: () => this.data0.onQuit() });
   }
 
   private closeSettings(): void {

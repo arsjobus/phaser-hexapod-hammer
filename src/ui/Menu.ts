@@ -70,8 +70,10 @@ export class Menu {
   ) {
     const depth = opts.depth ?? 40;
     const w = opts.w ?? 110;
-    const h = opts.h ?? 13;
-    const gap = opts.gap ?? 3;
+    // Menu buttons are also used on touch screens. Keep the default hit and
+    // visual area tall enough for a finger, with a visible gap between rows.
+    const h = opts.h ?? 20;
+    const gap = opts.gap ?? 6;
     this.onChange = opts.onChange;
     this.onCancel = opts.onCancel;
     let nextY = opts.y ?? 60;

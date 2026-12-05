@@ -50,10 +50,10 @@ export class LevelSelectScene extends Phaser.Scene {
       scale: 2,
       sub: () => (i < this.unlocked ? def.name : 'LOCKED'),
       enabled: () => i < this.unlocked,
-      rect: { x: 36 + (i % COLS) * 62, y: 22 + Math.floor(i / COLS) * (CARD_H + 4), w: CARD_W, h: CARD_H },
+      rect: { x: 36 + (i % COLS) * 62, y: 22 + Math.floor(i / COLS) * (CARD_H + 6), w: CARD_W, h: CARD_H },
       onSelect: () => this.play(i),
     }));
-    items.push({ label: 'BACK', rect: { x: 258, y: 124, w: 90, h: 13 }, onSelect: () => this.scene.start('Start') });
+    items.push({ label: 'BACK', rect: { x: 258, y: 122, w: 112, h: 20 }, onSelect: () => this.scene.start('Start') });
     this.menu = new Menu(this, items, { selected: focus, depth: 40, onCancel: () => this.scene.start('Start'), onChange: (i) => this.show(i) });
     bindGlobalKeys(this);
 

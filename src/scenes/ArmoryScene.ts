@@ -4,7 +4,7 @@ import { equipped, gearOf, isUnlocked, unlockHint, validateGear, type GearItem, 
 import { Backdrop } from '../systems/backdrop';
 import { PadInput } from '../systems/gamepad';
 import { bindGlobalKeys, handleGlobalPad } from '../systems/menuInput';
-import { flushSave, getSave, markDirty, resetSave } from '../systems/save';
+import { flushSave, getSave, markDirty } from '../systems/save';
 import { Menu, type MenuItem } from '../ui/Menu';
 
 type BitmapText = Phaser.GameObjects.BitmapText;
@@ -24,7 +24,7 @@ const ROWS: readonly Row[] = [
 
 /**
  * The Armory (Phase 8): equip any unlocked turret, walker skin (hull and legs together) and barrage pattern. The walking hexapod behind the panel shows
- * the choice at once. Locked items can be highlighted to read how to unlock them. ERASE SAVE needs two presses.
+ * the choice at once. Locked items can be highlighted to read how to unlock them.
  */
 export class ArmoryScene extends Phaser.Scene {
   private backdrop!: Backdrop;
@@ -34,7 +34,6 @@ export class ArmoryScene extends Phaser.Scene {
   private name!: BitmapText;
   private blurb!: BitmapText;
   private state!: BitmapText;
-  private armed = false;
 
   constructor() {
     super('Armory');
@@ -43,7 +42,6 @@ export class ArmoryScene extends Phaser.Scene {
   create(): void {
     this.cameras.main.setRoundPixels(true);
     validateGear();
-    this.armed = false;
     this.backdrop = new Backdrop(this, undefined, { people: 4, vehicles: [] });
     this.pad = new PadInput(this);
     this.add.rectangle(0, 0, W, 100, 0x0b0614, 0.78).setOrigin(0).setScrollFactor(0).setDepth(30);
@@ -66,8 +64,7 @@ export class ArmoryScene extends Phaser.Scene {
         });
       });
     }
-    items.push({ label: 'BACK', rect: { x: 242, y: 130, w: 136, h: 13 }, onSelect: () => this.scene.start('Start') });
-    items.push({ label: () => (this.armed ? 'SURE? PRESS AGAIN' : 'ERASE SAVE'), rect: { x: 242, y: 146, w: 136, h: 13 }, onSelect: () => this.erase() });
+    items.push({ label: 'BACK', rect: { x: 242, y: 126, w: 144, h: 18 }, onSelect: () => this.scene.start('Start') });
     this.menu = new Menu(this, items, { depth: 40, onCancel: () => this.scene.start('Start'), onChange: (i) => this.show(i) });
     bindGlobalKeys(this);
 
@@ -84,14 +81,10 @@ export class ArmoryScene extends Phaser.Scene {
 
   /** Describe the highlighted item (the two buttons after the gear are not gear). */
   private show(i: number): void {
-    if (this.armed) {
-      this.armed = false;
-      this.menu.refresh();
-    }
     const e = this.entries[i];
     if (!e) {
-      this.name.setText(i === this.entries.length ? 'BACK TO THE MENU' : 'WIPES EVERYTHING');
-      this.blurb.setText(i === this.entries.length ? '' : 'LEVELS GEAR UPGRADES ACHIEVEMENTS');
+      this.name.setText('BACK TO THE MENU');
+      this.blurb.setText('');
       this.state.setText('');
       return;
     }
@@ -109,16 +102,6 @@ export class ArmoryScene extends Phaser.Scene {
     this.backdrop.refreshGear();
     this.menu.refresh();
     this.show(this.menu.selected);
-  }
-
-  private erase(): void {
-    if (!this.armed) {
-      this.armed = true;
-      this.menu.refresh();
-      return;
-    }
-    resetSave();
-    this.scene.restart();
   }
 
   update(time: number, delta: number): void {
