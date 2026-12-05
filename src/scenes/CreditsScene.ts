@@ -36,7 +36,7 @@ export class CreditsScene extends Phaser.Scene {
     const back = (): void => {
       this.scene.start('Start');
     };
-    this.menu = new Menu(this, [{ label: 'BACK', onSelect: back }], { x: W / 2, y: H - 26, w: 120, h: 20, depth: 40, onCancel: back });
+    this.menu = new Menu(this, [{ label: 'RETURN TO MAIN MENU', onSelect: back }], { x: W / 2, y: H - 26, w: 120, h: 20, depth: 40, onCancel: back });
     bindGlobalKeys(this);
   }
 

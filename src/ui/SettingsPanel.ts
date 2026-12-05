@@ -82,7 +82,7 @@ export class SettingsPanel {
       this.eraseArmed = false;
       opts.onEraseSave?.();
     });
-    items.push({ label: 'BACK', onSelect: opts.onBack, rect: { x: W / 2, y: H - 28, w: 120, h: 20 } });
+    items.push({ label: 'RETURN TO MAIN MENU', onSelect: opts.onBack, rect: { x: W / 2, y: H - 28, w: 120, h: 20 } });
 
     this.menu = new Menu(scene, items, {
       depth: d,

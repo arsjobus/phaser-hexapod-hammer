@@ -18,8 +18,8 @@ interface Row {
 }
 const ROWS: readonly Row[] = [
   { kind: 'skin', title: 'WALKER SKIN: HULL AND LEGS', y: 22, w: 58, pitch: 62 },
-  { kind: 'barrage', title: 'BARRAGE PATTERN', y: 51, w: 58, pitch: 62 },
-  { kind: 'turret', title: 'TURRET', y: 80, w: 96, pitch: 105 },
+  { kind: 'barrage', title: 'BARRAGE PATTERN', y: 54, w: 58, pitch: 62 },
+  { kind: 'turret', title: 'TURRET', y: 86, w: 96, pitch: 105 },
 ];
 
 /**
@@ -44,8 +44,8 @@ export class ArmoryScene extends Phaser.Scene {
     validateGear();
     this.backdrop = new Backdrop(this, undefined, { people: 4, vehicles: [] });
     this.pad = new PadInput(this);
-    this.add.rectangle(0, 0, W, 100, 0x0b0614, 0.78).setOrigin(0).setScrollFactor(0).setDepth(30);
-    this.add.rectangle(166, 102, 152, 24, 0x0b0614, 0.78).setOrigin(0).setScrollFactor(0).setDepth(30);
+    this.add.rectangle(0, 0, W, 108, 0x0b0614, 0.78).setOrigin(0).setScrollFactor(0).setDepth(30);
+    this.add.rectangle(166, 110, 152, 24, 0x0b0614, 0.78).setOrigin(0).setScrollFactor(0).setDepth(30);
     this.add.bitmapText(W / 2, 3, 'px', 'ARMORY').setOrigin(0.5, 0).setScale(2).setTint(0xff9628).setDepth(31);
 
     const items: MenuItem[] = [];
@@ -65,13 +65,13 @@ export class ArmoryScene extends Phaser.Scene {
       });
     }
     const back = (): void => this.scene.start('Start');
-    items.push({ label: 'BACK', onSelect: back, rect: { x: W / 2, y: H - 28, w: 120, h: 20 } });
+    items.push({ label: 'RETURN TO MAIN MENU', onSelect: back, rect: { x: W / 2, y: H - 28, w: 120, h: 20 } });
     this.menu = new Menu(this, items, { x: W / 2, y: H - 26, w: 120, h: 20, depth: 40, onCancel: back, onChange: (i) => this.show(i) });
     bindGlobalKeys(this);
 
-    this.name = this.add.bitmapText(170, 104, 'px', '').setTint(0xffd25a).setDepth(31);
-    this.blurb = this.add.bitmapText(170, 112, 'px', '').setTint(0xffffff).setDepth(31);
-    this.state = this.add.bitmapText(170, 120, 'px', '').setDepth(31);
+    this.name = this.add.bitmapText(170, 112, 'px', '').setTint(0xffd25a).setDepth(31);
+    this.blurb = this.add.bitmapText(170, 120, 'px', '').setTint(0xffffff).setDepth(31);
+    this.state = this.add.bitmapText(170, 128, 'px', '').setDepth(31);
     this.show(0);
   }
 
