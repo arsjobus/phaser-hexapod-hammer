@@ -49,7 +49,7 @@ import { Survivor } from '../entities/Survivor';
 import { HULL_CY, Hexapod, type Contact } from '../entities/Hexapod';
 import { BeatClock } from '../systems/beatClock';
 import { BeatFx } from '../systems/beatFx';
-import { isPixelPerfect, togglePixelPerfect } from '../systems/display';
+import { isPixelPerfect } from '../systems/display';
 import { FEED_STOCK, FeedDirector, type FodderType } from '../systems/feed';
 import { GunHeat } from '../systems/heat';
 import { PadInput } from '../systems/gamepad';
@@ -286,7 +286,6 @@ export class MainScene extends Phaser.Scene {
     onKey(kb, 'T', () => this.coach.say('TOUCH BUTTONS ' + (this.controls.toggle() ? 'ON' : 'OFF'), 1.5, 0xffe9a8));
     this.events.off('pause', this.onPaused, this).off('resume', this.onResumed, this);
     this.events.on('pause', this.onPaused, this).on('resume', this.onResumed, this);
-    onKey(kb, 'P', () => this.togglePixelPerfect());
     onKey(kb, 'M', () => {
       this.sound.mute = !this.sound.mute;
     });
@@ -327,13 +326,6 @@ export class MainScene extends Phaser.Scene {
     flushSave();
     this.music?.stop();
     this.scene.start(scene, data);
-  }
-
-  /** P / pad Y: compare the pixel-perfect look (integer zoom, snapped pixels) with fit-to-window and sub-pixel motion. */
-  private togglePixelPerfect(): void {
-    const on = togglePixelPerfect(this.game);
-    this.cam.setRoundPixels(on);
-    this.coach.say('PIXEL PERFECT ' + (on ? 'ON' : 'OFF'), 1.5, 0xffe9a8);
   }
 
   private label(x: number, y: number, s: string, scale = 1, tint = 0xffffff, depth = 31): BitmapText {
@@ -851,7 +843,7 @@ export class MainScene extends Phaser.Scene {
     this.card(
       [
         [46, 'SYSTEM FAILURE', 3, 0xff3846],
-        [72, 'KILLS ' + this.score, 2, 0xffffff],
+        [72, 'ENEMY DOWNS ' + this.score, 2, 0xffffff],
       ],
       98,
       [
@@ -904,7 +896,7 @@ export class MainScene extends Phaser.Scene {
       [
         [26, last ? 'ALL LEVELS CLEAR' : 'LEVEL CLEAR', 3, 0x5ad66f],
         [48, `${this.levelIdx + 1}/${LEVELS.length} ${this.level.def.name}`, 1, 0xffd25a],
-        [58, 'KILLS ' + this.score, 2, 0xffffff],
+        [58, 'ENEMY DOWNS ' + this.score, 2, 0xffffff],
         [74, `HULL ${hull}%   RANK ${rankFor(hull)}`, 2, 0xffffff],
         ...extra,
       ],
@@ -934,11 +926,10 @@ export class MainScene extends Phaser.Scene {
     const dt = Math.min(delta, 50) / 1000;
     const snap = isPixelPerfect();
 
-    // ---------- gamepad: mute / pixel on every screen; confirm unlocks the audio card; the card menus read the pad too
+    // ---------- gamepad: mute; confirm unlocks the audio card; the card menus read the pad too
     const pf = this.pad.poll();
     this.pauseCooldown = Math.max(0, this.pauseCooldown - dt);
     if (pf.mute) this.sound.mute = !this.sound.mute;
-    if (pf.pixel) this.togglePixelPerfect();
     if (!this.started && pf.confirm) this.begin();
     if (pf.restart && this.started && !this.menu) this.go(this.levelIdx);
     if (pf.pause && this.started) this.pauseGame();

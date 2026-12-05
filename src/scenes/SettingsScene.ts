@@ -20,7 +20,7 @@ export class SettingsScene extends Phaser.Scene {
     this.backdrop = new Backdrop(this, undefined, { people: 3, vehicles: [] });
     this.pad = new PadInput(this);
     this.add.rectangle(0, 0, W, H, 0x0b0614, 0.8).setOrigin(0).setScrollFactor(0).setDepth(30);
-    this.panel = new SettingsPanel(this, { depth: 40, onBack: () => this.scene.start('Start'), onCalibrate: () => this.scene.start('Calibrate') });
+    this.panel = new SettingsPanel(this, { depth: 40, onBack: () => this.scene.start('Start') });
     bindGlobalKeys(this, () => this.panel.refresh());
   }
 

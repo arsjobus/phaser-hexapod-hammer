@@ -1,7 +1,7 @@
 /**
  * Device settings (Phase 9): music and sound-effect volume, screen shake and screen flashes. They live in their own small
  * localStorage document (`SETTINGS_KEY`), apart from the save game, because they belong to the device and not to a playthrough
- * (the audio offset and the pixel-perfect switch are device settings too and keep their own keys). Every access is guarded:
+ * (the audio offset is a device setting too and keeps its own key). Every access is guarded:
  * with no storage the settings simply last for the page load. Reading never trusts the stored text; each field is checked.
  */
 import { SETTINGS_KEY } from '../config';

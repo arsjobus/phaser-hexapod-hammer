@@ -65,7 +65,7 @@ export class Hud {
     T(70, 3, 'SHIELD', 0x4ae8ff);
     T(70, 10, 'HULL', 0x5ad66f);
     this.heatText = T(70, 17, 'HEAT', 0xffb060);
-    this.kills = T(314, 6, 'KILLS 0').setOrigin(1, 0);
+    this.kills = T(314, 6, 'ENEMY DOWNS 0').setOrigin(1, 0);
     this.modeText = T(160, 15, '').setOrigin(0.5, 0);
     T(314, 14, 'BEST ' + best, 0x8c7aa0).setOrigin(1, 0);
     this.lessonText = T(6, 24, '');
@@ -112,7 +112,7 @@ export class Hud {
   }
 
   setKills(n: number): void {
-    this.kills.setText('KILLS ' + n);
+    this.kills.setText('ENEMY DOWNS ' + n);
   }
 
   draw(s: HudState): void {

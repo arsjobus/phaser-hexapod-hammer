@@ -1,9 +1,9 @@
 # HEXAPOD HAMMER
 
-Phaser 3.90 + TypeScript side-scroller, 320x180 internal resolution, integer zoom (pixel perfect, switchable with P).
+Phaser 3.90 + TypeScript side-scroller, 320x180 internal resolution, integer zoom with pixel-perfect rendering always enabled.
 The world auto-scrolls and the hexapod stays anchored on the left.
-Controls: mouse or UP/DOWN aim, A/D small nudge, SPACE start, M mute, R restart, P pixel-perfect on/off, C audio calibration (title screen), F2 debug overlay.
-Gamepad: left stick or d-pad move + aim, right stick aims, A/Start confirm, Back restart, X mute, Y pixel-perfect, LB/RB level select.
+Controls: mouse or UP/DOWN aim, A/D small nudge, SPACE start, M mute, R restart, C audio calibration (title screen), F2 debug overlay.
+Gamepad: left stick or d-pad move + aim, right stick aims, A/Start confirm, Back restart, X mute, LB/RB level select.
 The hexapod is a three-layer walker rig (far legs / hull / near legs) with a 3-barrel back turret.
 
 ## Develop
@@ -248,6 +248,6 @@ See `roadmap.md`.
 - **Gun heat** (`systems/heat.ts`, numbers in `config.ts`): light-cannon rounds add heat; braking and planted legs cool it fast, pushing forward slowly.
   At 100 the light cannon locks until 40. The barrage never adds heat and is never locked. One barrel never gets hot, two only when pushing for long,
   three as soon as the player stays forward. COOLANT LINES is a new perk.
-- **Settings** (`SETTINGS` on the start menu, and in the pause menu): music and SFX volume, mute, audio offset (5 ms steps) and calibration,
-  screen shake (off / half / full), screen flashes, pixel-perfect, touch buttons (auto / on / off). Stored under `hexapod_settings`.
+- **Settings** (`SETTINGS` on the start menu, and in the pause menu): music and SFX volume, audio offset (5 ms steps) and calibration,
+  screen shake (off / half / full), screen flashes, touch buttons (auto / on / off). Pixel-perfect rendering is always enabled.
 - **Release**: `npm run package` writes `release/hexapod-hammer-v<version>-itch.zip` after checking the build; `release/itch-page.md` has the page copy.

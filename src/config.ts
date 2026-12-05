@@ -74,7 +74,6 @@ export const AIM_MIN = -1.22; // radians, + = down
 export const AIM_MAX = 0.44;
 export const AIM_RATE = 2.2; // rad/s at full deflection
 
-export const PIXEL_PERFECT_KEY = 'hexapod_pixel_perfect'; // localStorage: '1' (default) = integer zoom + snapped pixels, '0' = fit-to-window + smooth
 
 // Phase 7.5: the convoy. Tiny people (and, on escort missions, military vehicles) trail behind the hexapod; it keeps them safe.
 export const CONVOY_GAP = 54; // px between the hexapod's x and the front of the convoy

@@ -53,7 +53,7 @@ export class PauseScene extends Phaser.Scene {
     this.menu?.setVisible(false);
     for (const t of this.texts) t.setVisible(false);
     this.shade?.setFillStyle(0x0b0614, 0.9);
-    this.panel = new SettingsPanel(this, { depth: 50, inGame: true, onBack: () => this.closeSettings() });
+    this.panel = new SettingsPanel(this, { depth: 50, onBack: () => this.closeSettings() });
   }
 
   private closeSettings(): void {

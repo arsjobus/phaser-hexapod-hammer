@@ -92,11 +92,11 @@ Legend: `[x]` done, `[ ]` to do. Each phase should end with a playable build (`n
 
 ### Phase 7 play-test feedback (done in the same patch)
 - [x] **No empty space** (`systems/feed.ts`, `FeedDirector`, no Phaser): an empty advance gets a filler after 2 beats; from 8 beats before the drop (the orange latch) the field is topped up to a stock per lesson stage (3 / 4 / 5 / 3), and the barrage keeps being fed all the way through, so the raid fire always has targets. Fodder is only crawlers / drones the lesson already introduced, walks in 1.8x faster and holds
-- [x] **Aim keys / gamepad**: UP / DOWN turn the turret (`AIM_RATE`), the last device used wins (moving the mouse hands the turret back). Gamepad (Phaser gamepad plugin, standard mapping): left stick / d-pad move + aim rate, right stick sets the angle, A / Start confirm, Back restart, X mute, Y pixel-perfect, LB / RB level select
+- [x] **Aim keys / gamepad**: UP / DOWN turn the turret (`AIM_RATE`), the last device used wins (moving the mouse hands the turret back). Gamepad (Phaser gamepad plugin, standard mapping): left stick / d-pad move + aim rate, right stick sets the angle, A / Start confirm, Back restart, X mute, LB / RB level select
 - [x] **Halo-style shield**: 50 shield (`SHIELD_MAX`) in front of 100 hull. Hits go to the shield first and overflow carries over to the hull; it recharges after 2.5 s without a hit (4 s after a break) at 20/s. Hits burst on a dome (`DOME_RX/RY`) instead of the hull box; with the shield down the smaller hull box is the target again
 - [x] **Shield effect** (`systems/shieldFx.ts`): faint cyan rim, honeycomb ripple + arc + flash where anything touches it (even during i-frames), amber and flickering when low, shatter on break (`SHIELD DOWN!`), sweep when it comes back, pulse when full. HUD shield bar above the hull bar
-- [x] **Pixel-perfect toggle** (P / pad Y, saved in localStorage, `systems/display.ts`): ON = integer zoom, crisp canvas, whole-pixel sprites / tiles / shake; OFF = zoom fills the window, smooth canvas, sub-pixel motion
-- [ ] Play-test: shield numbers (`SHIELD_*`), whether the dome should look stronger when idle, fodder density in the barrage, pixel-perfect OFF vs ON
+- [x] **Pixel-perfect display** (`systems/display.ts`): integer zoom, crisp canvas, whole-pixel sprites / tiles / shake, always enabled
+- [ ] Play-test: shield numbers (`SHIELD_*`), whether the dome should look stronger when idle, fodder density in the barrage
 
 ## Phase 7.5 - Escort, menus and boss art  (DONE, pending play-test)
 Design pillar to keep in mind from here on: **the hexapod keeps people safe when they have to move.** Levels are escort
@@ -139,7 +139,7 @@ missions: tiny people (and military ambulances, trucks and jeeps) trail behind i
 - [x] SFX and hit feedback: synthesised sounds (`systems/sfx.ts`), kill pops, hull-hit pulse, sparks and tinks on bosses, muzzle smoke (the Phase 3 leftover), hot-gun glow
 - [x] Leg-by-leg damage: wounds on the nearest leg slow the walk, show as smoke and sparks, are patched one per barrage; HUD leg pips
 - [x] Overheat: gun heat bar, light cannon locks at 100 and resumes at 40; brake / planted legs cool, pushing heats; the barrage is exempt; COOLANT LINES perk
-- [x] Settings: volume (music, SFX), mute, audio offset and calibration, shake, flashes, pixel-perfect, touch; from the start menu and the pause menu
+- [x] Settings: volume (music, SFX), mute, audio offset and calibration, shake, flashes, touch; from the start menu and the pause menu
 - [x] Touch support and the pause menu (done in 7.6, now with settings)
 - [x] Release: `npm run package` checks and zips to `release/`, cover and banner art (`npm run cover`), itch.io page text and upload steps (`release/itch-page.md`), version 1.0.0 shown on the start menu
 - [ ] Play-test: heat numbers (`HEAT_*`), leg slow (`LEG_*`), SFX balance against the music on a few devices, settings on touch and pad

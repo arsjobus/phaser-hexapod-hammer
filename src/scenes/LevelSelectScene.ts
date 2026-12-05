@@ -64,7 +64,7 @@ export class LevelSelectScene extends Phaser.Scene {
 
     this.add.rectangle(0, H - 24, W, 24, 0x0b0614, 0.6).setOrigin(0).setScrollFactor(0).setDepth(30);
     this.foot(H - 21, 'A D NUDGE   UP DOWN OR MOUSE AIM   PAD: LEFT STICK MOVE  RIGHT STICK AIM');
-    this.foot(H - 12, 'ARROWS CHOOSE   ENTER OR CLICK PLAYS   ESC BACK   M MUTE   P PIXEL PERFECT');
+    this.foot(H - 12, 'ARROWS CHOOSE   ENTER OR CLICK PLAYS   ESC BACK   M MUTE');
     this.show(this.menu.selected);
   }
 

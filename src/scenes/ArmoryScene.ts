@@ -17,9 +17,9 @@ interface Row {
   pitch: number;
 }
 const ROWS: readonly Row[] = [
-  { kind: 'turret', title: 'TURRET', y: 22, w: 96, pitch: 100 },
-  { kind: 'skin', title: 'WALKER SKIN: HULL AND LEGS', y: 51, w: 58, pitch: 62 },
-  { kind: 'barrage', title: 'BARRAGE PATTERN', y: 80, w: 58, pitch: 62 },
+  { kind: 'skin', title: 'WALKER SKIN: HULL AND LEGS', y: 22, w: 58, pitch: 62 },
+  { kind: 'barrage', title: 'BARRAGE PATTERN', y: 51, w: 58, pitch: 62 },
+  { kind: 'turret', title: 'TURRET', y: 80, w: 96, pitch: 105 },
 ];
 
 /**
@@ -66,8 +66,8 @@ export class ArmoryScene extends Phaser.Scene {
         });
       });
     }
-    items.push({ label: 'BACK', rect: { x: 242, y: 130, w: 130, h: 13 }, onSelect: () => this.scene.start('Start') });
-    items.push({ label: () => (this.armed ? 'SURE? PRESS AGAIN' : 'ERASE SAVE'), rect: { x: 242, y: 146, w: 130, h: 13 }, onSelect: () => this.erase() });
+    items.push({ label: 'BACK', rect: { x: 242, y: 130, w: 136, h: 13 }, onSelect: () => this.scene.start('Start') });
+    items.push({ label: () => (this.armed ? 'SURE? PRESS AGAIN' : 'ERASE SAVE'), rect: { x: 242, y: 146, w: 136, h: 13 }, onSelect: () => this.erase() });
     this.menu = new Menu(this, items, { depth: 40, onCancel: () => this.scene.start('Start'), onChange: (i) => this.show(i) });
     bindGlobalKeys(this);
 
