@@ -1032,13 +1032,15 @@ export class MainScene extends Phaser.Scene {
     const k = this.keys;
     const ptr = this.controls.aimPointer();
     // Aim: keys, d-pad and left stick turn the turret; the right stick sets its angle. Using any of them takes the
-    // turret off the mouse until the mouse moves again.
+    // turret off the mouse until the mouse moves again. Movement also freezes the current aim direction: otherwise
+    // the stationary mouse target is remeasured from the leaning/moving turret mount and makes the gun drift.
     const aimRate = Phaser.Math.Clamp((k.DOWN.isDown ? 1 : 0) - (k.UP.isDown ? 1 : 0) + pf.aimRate, -1, 1);
-    if (aimRate !== 0 || pf.aimAngle !== null) this.aimSource = 'manual';
+    const moveDir = Phaser.Math.Clamp((k.D.isDown || k.RIGHT.isDown ? 1 : 0) - (k.A.isDown || k.LEFT.isDown ? 1 : 0) + pf.nudge + this.controls.dir, -1, 1);
+    if (aimRate !== 0 || pf.aimAngle !== null || moveDir !== 0) this.aimSource = 'manual';
     hx.update(dt, {
       planted,
       scrollSpeed: this.scroll.speed,
-      dir: Phaser.Math.Clamp((k.D.isDown || k.RIGHT.isDown ? 1 : 0) - (k.A.isDown || k.LEFT.isDown ? 1 : 0) + pf.nudge + this.controls.dir, -1, 1),
+      dir: moveDir,
       aim: { point: this.aimSource === 'pointer' && this.moved ? { x: ptr.x, y: ptr.y } : null, rate: aimRate, angle: pf.aimAngle },
       snap,
       ground: this.hexGround(),
