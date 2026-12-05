@@ -13,6 +13,8 @@ import { SettingsScene } from './scenes/SettingsScene';
 import { StartScene } from './scenes/StartScene';
 import { UpgradeScene } from './scenes/UpgradeScene';
 import { applyDisplay, zoomFor } from './systems/display';
+import { applyCrt } from './systems/crt';
+import { crtOn } from './systems/settings';
 
 // Pixel-perfect ON: the largest integer zoom that fits the window. OFF: fit the window exactly (see systems/display.ts).
 const game = new Phaser.Game({
@@ -29,5 +31,8 @@ const game = new Phaser.Game({
   scene: [BootScene, LoadScene, StartScene, LevelSelectScene, ArmoryScene, AchievementsScene, UpgradeScene, CreditsScene, MainScene, PauseScene, SettingsScene, CalibrationScene],
 });
 
-game.events.once(Phaser.Core.Events.READY, () => applyDisplay(game));
+game.events.once(Phaser.Core.Events.READY, () => {
+  applyDisplay(game);
+  applyCrt(crtOn());
+});
 addEventListener('resize', () => applyDisplay(game));

@@ -15,9 +15,11 @@ export interface Settings {
   shake: 0 | 1 | 2;
   /** Full-screen flashes (boss blow-ups, barrels). The latch warning on the screen edge is a telegraph and always stays. */
   flashes: boolean;
+  /** Lightweight CSS CRT scanlines and edge shading. */
+  crt: boolean;
 }
 
-const DEFAULTS: Settings = { music: 9, sfx: 7, shake: 2, flashes: true };
+const DEFAULTS: Settings = { music: 9, sfx: 7, shake: 2, flashes: true, crt: true };
 
 const step = (v: unknown, max: number, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(max, Math.round(v))) : d);
 
@@ -29,6 +31,7 @@ function parse(raw: unknown): Settings {
   s.sfx = step(r.sfx, 10, DEFAULTS.sfx);
   s.shake = step(r.shake, 2, DEFAULTS.shake) as Settings['shake'];
   s.flashes = r.flashes === false ? false : true;
+  s.crt = r.crt === false ? false : true;
   return s;
 }
 
@@ -65,3 +68,4 @@ export const sfxVolume = (): number => getSettings().sfx / 10;
 /** Multiplier on every screen shake. */
 export const shakeScale = (): number => [0, 0.5, 1][getSettings().shake] ?? 1;
 export const flashesOn = (): boolean => getSettings().flashes;
+export const crtOn = (): boolean => getSettings().crt;

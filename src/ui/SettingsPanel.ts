@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import { H, W } from '../config';
 import type { PadFrame } from '../systems/gamepad';
 import { getSettings, updateSettings } from '../systems/settings';
+import { applyCrt } from '../systems/crt';
 import { cycleTouchPref, getTouchPref } from '../systems/touchPref';
 import { resetSave } from '../systems/save';
 import { Menu, type MenuItem } from './Menu';
@@ -38,11 +39,11 @@ export class SettingsPanel {
     T(W / 2, 5, 'SETTINGS', 0xffd25a, 2);
 
     const items: MenuItem[] = [];
-    // Match the start menu's button spacing: 17 px tall with a 4 px gap.
+    // Compact rows leave room for the CRT toggle while keeping the return button clear.
     let y = 20;
     const row = (): number => {
       const r = y;
-      y += 21;
+      y += 18;
       return r;
     };
     const again = (): void => this.menu.refresh();
@@ -71,6 +72,10 @@ export class SettingsPanel {
       },
     );
     wide(() => 'SCREEN FLASHES  ' + (getSettings().flashes ? 'ON' : 'OFF'), () => updateSettings({ flashes: !getSettings().flashes }));
+    wide(() => 'CRT EFFECT  ' + (getSettings().crt ? 'ON' : 'OFF'), () => {
+      updateSettings({ crt: !getSettings().crt });
+      applyCrt(getSettings().crt);
+    });
     wide(() => 'TOUCH BUTTONS  ' + getTouchPref().toUpperCase(), () => void cycleTouchPref());
     const eraseIndex = items.length;
     wide(() => this.eraseArmed ? 'SURE? PRESS AGAIN' : 'RESET PROGRESS', () => {
