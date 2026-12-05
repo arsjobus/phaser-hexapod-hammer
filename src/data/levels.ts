@@ -91,14 +91,18 @@ const BOSS_2 = [at(2, 'heavyGuard'), at(4, 'gunnerPost'), at(6, 'swooperFlight')
 const MINI_3 = [at(2, 'heavyGuard'), at(4, 'dronePair'), at(5, 'gunnerPost'), at(6, 'swooperFlight'), at(8, 'firingLine')];
 const BOSS_3 = [at(2, 'heavyPair'), at(3, 'gunnerPost'), at(5, 'swooperFlight'), at(6, 'crawlerRush'), at(7, 'heavyGuard'), at(8, 'firingLine'), at(9, 'gunnerPost')];
 
-// Tracks (Phase 10): the same cycle at three tempos and arrangements, so the music keeps changing without touching the scripts.
-//   levels 1-3  HEXAPOD HAMMER (144 BPM, the signature track: tutorial and first pressure)
-//   levels 4-6  IRON DIRGE     (132 BPM, slower, heavier and grindier: a longer beat to read the escalation)
-//   levels 7-9  NEON SIEGE     (152 BPM, faster, brighter wobble: the escalation at speed)
-//   level  10   HEXAPOD HAMMER (the finale comes home)
+// Tracks (Phase 9.6): the same cycle in five styles, so the music keeps changing without touching the scripts. HEXAPOD HAMMER opens and closes the game.
+//   levels 1, 2   HEXAPOD HAMMER (144 BPM dubstep, the signature track: tutorial and first pressure)
+//   level  3      SCRAPYARD TRAP (140 BPM trap: 808 slides and hi-hat rolls, the same pace as the tutorial tempo)
+//   levels 4, 6   IRON DIRGE     (132 BPM industrial doom: the slowest, heaviest beat, a long one to read the escalation)
+//   levels 5, 7   NEON SIEGE     (140 BPM electronica: four on the floor, pumping chords and arps)
+//   levels 8, 9   STEEL RAIN     (160 BPM drum and bass: the escalation at speed, the only track faster than the original)
+//   level  10     HEXAPOD HAMMER (the finale comes home)
 const HAMMER = 'hexapod_hammer';
 const DIRGE = 'iron_dirge';
 const SIEGE = 'neon_siege';
+const TRAP = 'scrapyard_trap';
+const RAIN = 'steel_rain';
 
 // ---- Maps (Phase 7.6). Terrain and set pieces escalate level by level:
 //   1-2   a flat road with gentle ramps, a few crates and barrels, one survivor at a time under a light slab
@@ -144,7 +148,7 @@ export const LEVELS: readonly LevelDef[] = [
     ...MAPS['iron-quarry'],
     id: 'iron-quarry', name: 'IRON QUARRY', blurb: 'HEAVY ARMOR ROLLS IN. KEEP FIRING.',
     convoy: { people: 6, vehicles: ['truck'] },
-    track: HAMMER, palette: pal(0xffc8a0, 0xffc8a0, 0xffd8b0, 0xffd8c0),
+    track: TRAP, palette: pal(0xffc8a0, 0xffc8a0, 0xffd8b0, 0xffd8c0),
     parts: [P('heavy-intro'), P('mixed-practice', 2), P('all-practice', 3)],
     gates: [mini(3, 'QUARRY CRUSHER', MINI_2, 'crusher'), boss(5, 'BIG MULE', BOSS_2, 'bigMule')],
     dmgMul: 1, hpMul: 1,
@@ -162,7 +166,7 @@ export const LEVELS: readonly LevelDef[] = [
     ...MAPS['relay-spine'],
     id: 'relay-spine', name: 'RELAY SPINE', blurb: 'THE FIRST FULL MASTERY MIXES',
     convoy: { people: 7, vehicles: [] },
-    track: DIRGE, palette: pal(0xb8d0ff, 0xa8c0ff, 0xc0d8ff, 0xd0e0ff),
+    track: SIEGE, palette: pal(0xb8d0ff, 0xa8c0ff, 0xc0d8ff, 0xd0e0ff),
     parts: [P('all-practice', 2), P('mastery-1', 4)],
     gates: [mini(3, 'RELAY GUARD', MINI_3, 'relayGuard'), boss(5, 'SPINE BREAKER', BOSS_2, 'spineBreaker')],
     dmgMul: 1.05, hpMul: 1.1,
@@ -189,7 +193,7 @@ export const LEVELS: readonly LevelDef[] = [
     ...MAPS['storm-line'],
     id: 'storm-line', name: 'STORM LINE', blurb: 'THE BARRAGE IS YOUR ONLY BREATHER',
     convoy: { people: 8, vehicles: [] },
-    track: SIEGE, palette: pal(0xa0e8e0, 0x90d8d0, 0xb0f0e8, 0xc0f0ea),
+    track: RAIN, palette: pal(0xa0e8e0, 0x90d8d0, 0xb0f0e8, 0xc0f0ea),
     parts: [P('mastery-2', 7)],
     gates: [mini(3, 'STORM CALLER', MINI_3, 'spitter', 0xa0e8e0), boss(6, 'THUNDER MULE', BOSS_3, 'thunderMule')],
     dmgMul: 1.15, hpMul: 1.2,
@@ -198,7 +202,7 @@ export const LEVELS: readonly LevelDef[] = [
     ...MAPS['long-walk'],
     id: 'long-walk', name: 'THE LONG WALK', blurb: 'EIGHT CYCLES. NO MISTAKES.',
     convoy: { people: 8, vehicles: ['ambulance', 'ambulance', 'truck'] },
-    track: SIEGE, palette: pal(0xc8c8c8, 0xb8b8b8, 0xd0d0d0, 0xd8d8d8),
+    track: RAIN, palette: pal(0xc8c8c8, 0xb8b8b8, 0xd0d0d0, 0xd8d8d8),
     parts: [P('mastery-2', 8)],
     gates: [mini(3, 'ASH WARDEN', MINI_3, 'relayGuard', 0xd8d8d8), boss(7, 'CINDER GIANT', BOSS_3, 'cinderGiant')],
     dmgMul: 1.15, hpMul: 1.25,

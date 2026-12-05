@@ -11,6 +11,8 @@ import type { Mode } from '../types';
 import rawDirge from './beatmaps/iron_dirge.json';
 import rawHammer from './beatmaps/hexapod_hammer.json';
 import rawSiege from './beatmaps/neon_siege.json';
+import rawTrap from './beatmaps/scrapyard_trap.json';
+import rawRain from './beatmaps/steel_rain.json';
 
 export interface Section {
   name: string;
@@ -128,7 +130,7 @@ export function parseBeatMap(data: unknown): BeatMap {
 }
 
 /** Every track, the first being the default. To add one: drop its JSON in `beatmaps/`, import it here, list it below. */
-export const BEATMAPS: readonly BeatMap[] = [rawHammer, rawDirge, rawSiege].map((r) => parseBeatMap(r));
+export const BEATMAPS: readonly BeatMap[] = [rawHammer, rawDirge, rawSiege, rawTrap, rawRain].map((r) => parseBeatMap(r));
 
 function validateTracks(maps: readonly BeatMap[]): void {
   const ids = new Set<string>();

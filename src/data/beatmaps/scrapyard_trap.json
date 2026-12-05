@@ -1,0 +1,88 @@
+{
+ "id": "scrapyard_trap",
+ "title": "SCRAPYARD TRAP",
+ "_comment": "Written by tools/synth_track.py. All times are in BEATS. A cycle is 48 beats (12 bars) and repeats through the track. Section boundaries must fall on bar lines.",
+ "bpm": 140,
+ "beatsPerBar": 4,
+ "lengthBeats": 192,
+ "startBeat": 8,
+ "cycleBeats": 48,
+ "telegraphBeats": 4,
+ "sections": [
+  {
+   "name": "barrage",
+   "mode": "barrage",
+   "fromBeat": 0,
+   "toBeat": 8,
+   "pattern": "raid",
+   "accents": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  {
+   "name": "advance",
+   "mode": "move",
+   "fromBeat": 8,
+   "toBeat": 40,
+   "accents": [
+    0,
+    2
+   ]
+  },
+  {
+   "name": "latch",
+   "mode": "latch",
+   "fromBeat": 40,
+   "toBeat": 48,
+   "accents": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ ],
+ "patterns": {
+  "raid": [
+   0.0,
+   0.25,
+   0.5,
+   0.75,
+   1.0,
+   1.25,
+   1.5,
+   1.75,
+   2.0,
+   2.25,
+   2.5,
+   2.75,
+   3.0,
+   3.25,
+   3.5,
+   3.75,
+   4.0,
+   4.25,
+   4.5,
+   4.75,
+   5.0,
+   5.25,
+   5.5,
+   5.75,
+   6.0,
+   6.25,
+   6.5,
+   6.75,
+   7.0,
+   7.125,
+   7.25,
+   7.375,
+   7.5,
+   7.625,
+   7.75,
+   7.875
+  ]
+ }
+}

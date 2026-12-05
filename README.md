@@ -67,7 +67,7 @@ loop length from the decoded audio, and never runs backwards. `BeatClock` wraps 
 cycle state and the id of the barrage in progress each frame.
 
 **Beat map.** `src/data/beatmaps/<track>.json` is the single source of truth for a track (all times in
-beats). There are three tracks (see Music); the one below is `hexapod_hammer`: 144 BPM, a 48-beat / 12-bar cycle that repeats four times in the 80 s loop, its sections
+beats). There are five tracks (see Music); the one below is `hexapod_hammer`: 144 BPM, a 48-beat / 12-bar cycle that repeats four times in the 80 s loop, its sections
 (`barrage` 0-8, `advance` 8-40, `latch` 40-48), the accent beats of each section and the barrage's fire pattern
 (36 shots: 28 sixteenths, then 8 thirty-seconds on the last beat). `config.ts` derives BPM, cycle length and the
 HUD's section times from it, and the map is validated at start-up (sections must tile the cycle and start and end on
@@ -195,13 +195,15 @@ bosses (`boss_*` / `mini_*`: N closed frames then N open frames) and the convoy 
 (`STRIDE`, `STANCE`, `WALK_FRAMES`) must match `WALK_CYCLE_PX` / `WALK_FRAMES` in `src/config.ts`.
 
 ## Music
-Three tracks, each `public/assets/audio/<id>.ogg` (loops gapless) + `.mp3` fallback, with its beat map in `src/data/beatmaps/<id>.json`:
+Five tracks in five styles, each `public/assets/audio/<id>.ogg` (loops gapless) + `.mp3` fallback, with its beat map in `src/data/beatmaps/<id>.json`:
 
 | track | BPM | cycle | used by |
 |---|---|---|---|
-| `hexapod_hammer` | 144 | 20.0 s | levels 1-3 and 10 |
-| `iron_dirge` | 132 | 21.8 s | levels 4-6 |
-| `neon_siege` | 152 | 18.9 s | levels 7-9 |
+| `hexapod_hammer` | 144 | 20.0 s | dubstep, the original (levels 1, 2 and 10) |
+| `scrapyard_trap` | 140 | 20.6 s | trap: 808 slides, hi-hat rolls, bells (level 3) |
+| `iron_dirge` | 132 | 21.8 s | industrial doom: long reese bass, anvils, chugged barrage (levels 4 and 6) |
+| `neon_siege` | 140 | 20.6 s | electronica: four on the floor, pumping chords, arps (levels 5 and 7) |
+| `steel_rain` | 160 | 18.0 s | drum and bass: two-step break, rolling neuro bass (levels 8 and 9) |
 
 Every track has the same SHAPE (48-beat / 12-bar cycle, four cycles per pass, the same sections), because waves, lessons and boss scripts are written in bars; tempo, key, arrangement and sound differ. A level names its track (`track:` in `data/levels.ts`);
 `MainScene` calls `selectTrack(id)` (`config.ts`) before it builds any clock, and the timing constants (`BPM`, `BEAT`, `CYC`, `START_AT`, ...) are live bindings that follow it, so never copy one into a module-level constant.
@@ -209,9 +211,10 @@ Every track has the same SHAPE (48-beat / 12-bar cycle, four cycles per pass, th
 **Making a track.** `tools/synth_track.py` synthesises a track from scratch (no samples) and writes the audio and the beat map:
 
     pip install -r tools/requirements.txt        # plus ffmpeg with libvorbis and libmp3lame on the PATH
-    python3 tools/synth_track.py neon_siege      # or: npm run tracks  (regenerates all three)
+    python3 tools/synth_track.py neon_siege      # or: npm run tracks  (regenerates all five)
 
-To add one: add a row to `PRESETS` (tempo, key, wobble speed, bass progression, distortion, gun tone, ...), run the script, import the JSON in `data/beatmap.ts`, list it in `BEATMAPS`, add its two files to `scripts/package.mjs`, and set `track:` on the levels that should use it.
+Each preset has a `style` (`dubstep`, `reese`, `electro`, `trap`, `dnb`) that decides how the three sections are written; the gun, the latch and the beat map are shared, so the sync is the same everywhere. `hexapod_hammer` renders bit-identical to before the styles existed.
+To add one: add a row to `PRESETS` (style, tempo, key, bass progression, gun tone, ...), run the script, import the JSON in `data/beatmap.ts`, list it in `BEATMAPS`, add its two files to `scripts/package.mjs`, and set `track:` on the levels that should use it.
 Tracks may differ in tempo, length and sections; `validateTracks` insists on the same beats per bar and cycle length.
 
 ## Roadmap

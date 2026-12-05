@@ -152,3 +152,14 @@ missions: tiny people (and military ambulances, trucks and jeeps) trail behind i
 - [x] **Secret codes** (`systems/cheats.ts`): arrow-key combinations on the start menu, nothing on screen, a sound when one is accepted. The first code gives god mode and unlocks and upgrades everything; the reverse code undoes it. Session-only flags are read where they matter (gear, level unlocks, perk stacks, `hitHexapod`), so reloads reset cheats and no real progress, record or achievement is touched
 - [ ] Play-test: how the three tracks feel on the 10 levels (tempo ramp 144 -> 132 -> 152 -> 144), the collapse length, level lengths in seconds now that the cycle is 18.9 - 21.8 s
 - [ ] A jukebox / gear slot to pick the track (unlock a track per level cleared), per-track level-select blurbs, more presets (a half-time or a 3/4 variant needs `cycleBeats` kept at 48, so 12 bars of 4 beats)
+
+## Phase 9.6 - Five tracks in five styles  (DONE, pending play-test)
+- [x] **`tools/synth_track.py` has styles.** A preset's `style` picks how bars 0-1 (barrage backing), 2-9 (advance) and 10-11 (latch) are written; `dubstep` is the original code path, untouched, so `hexapod_hammer` is bit-identical. New voices: clap, rim, tuned 808 with slides, plucks, bells, supersaw chords, a lead bus with delay + reverb and its own sidechain
+- [x] **`scrapyard_trap`** (140 BPM, F#): 808 with slides, snare on beat 3, hi-hat 32nd and triplet rolls, snare roll every 4th bar, cold bell motif that thickens in later cycles
+- [x] **`iron_dirge` reworked** (132 BPM, D#): industrial doom. Long reese notes whose filter opens then slams shut, anvil stomps, tritone-ish pad, chugged power-note barrage
+- [x] **`neon_siege` reworked** (152 -> 140 BPM, G): electronica. Four on the floor, clap, offbeat open hats, offbeat saw bass under a sidechained sub, 16th ping-pong arp, pumping supersaw chords from bar 6
+- [x] **`steel_rain`** (160 BPM, F): drum and bass. Two-step break with ghost snares and a fill every 4th bar, rolling neuro bass under a clean sub, chord stabs; the fastest track, kept for levels 8-9
+- [x] Levels: 1-2 HAMMER, 3 TRAP, 4 and 6 DIRGE, 5 and 7 SIEGE, 8-9 RAIN, 10 HAMMER (the finale comes home)
+- [ ] Play-test: tempo ramp 144 -> 144 -> 140 -> 132 -> 140 -> 132 -> 140 -> 160 -> 160 -> 144 against the difficulty curve (steel_rain's 18.0 s cycle is the tightest; if levels 8-9 feel too fast, drop its BPM in `PRESETS`, re-run `npm run tracks` and nothing else changes), and the mix on laptop speakers (the 808 and reese carry harmonics for that, but check)
+- [ ] Jukebox / gear slot to choose a track, per-track blurbs on the level select
+
